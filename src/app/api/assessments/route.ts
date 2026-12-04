@@ -96,6 +96,7 @@ export async function POST(req: NextRequest) {
           assessmentId: created.id,
           type: t.type,
           title: t.title,
+          description: t.description ?? null,
           status: t.status as never,
           order: t.order,
           durationMin: t.durationMin,

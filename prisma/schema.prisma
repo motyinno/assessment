@@ -508,6 +508,8 @@ model AssessmentSession {
   // Display name captured from the SessionTemplate at creation time so
   // renaming a template never rewrites historical sessions.
   title              String?
+  /// Captured from SessionTemplate.description at creation (same as title).
+  description        String?
   status             SessionStatus @default(NOT_STARTED)
   order              Int
   durationMin        Int           @default(60)
@@ -607,6 +609,8 @@ model SessionTemplate {
   gradeBand      String // base band: "jun" | "mid" | "sen"
   key            String // stable slug written to AssessmentSession.type
   title          String // display name, e.g. "Technical 1"
+  /// What the session covers — shown to assessors/the employee on the assessment.
+  description    String?
   order          Int
   durationMin    Int                @default(60)
   enabled        Boolean            @default(true) // toggled off = skipped when generating sessions

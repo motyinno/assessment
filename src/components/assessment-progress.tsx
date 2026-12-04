@@ -18,6 +18,7 @@ interface Session {
   id: string;
   type: string;
   title?: string | null;
+  description?: string | null;
   status: string;
   order: number;
   durationMin: number;
@@ -153,6 +154,15 @@ export function AssessmentProgress({
               >
                 {session.title ?? SESSION_TYPE_LABELS[session.type] ?? session.type}
               </span>
+
+              {session.description && (
+                <span
+                  className="mt-0.5 max-w-[160px] text-center text-[10px] leading-snug text-muted-foreground line-clamp-2"
+                  title={session.description}
+                >
+                  {session.description}
+                </span>
+              )}
 
               {/* Status */}
               <span

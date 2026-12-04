@@ -2,6 +2,7 @@ import { z } from "zod";
 import { GRADE_VALUES } from "@/lib/grades";
 import { ROLES } from "@/lib/roles";
 import { normalizeCertCode } from "@/lib/certificates";
+import { MAX_CUSTOM_SESSIONS } from "@/lib/assessment-sessions";
 
 const gradeEnum = z.enum(GRADE_VALUES as unknown as readonly [string, ...string[]]);
 const roleEnum = z.enum(ROLES as unknown as readonly [string, ...string[]]);
@@ -154,6 +155,7 @@ export const createSessionTemplateSchema = z.object({
   // Optional stable slug; derived from the title server-side when omitted.
   key: z.string().min(1).max(60).optional(),
   title: z.string().trim().min(1).max(100),
+  description: z.string().max(1000).optional().nullable(),
   order: z.number().int().min(0),
   durationMin: z.number().int().min(1).max(480),
   enabled: z.boolean().optional(),
@@ -164,6 +166,7 @@ export const createSessionTemplateSchema = z.object({
 
 export const patchSessionTemplateSchema = z.object({
   title: z.string().trim().min(1).max(100).optional(),
+  description: z.string().max(1000).optional().nullable(),
   order: z.number().int().min(0).optional(),
   durationMin: z.number().int().min(1).max(480).optional(),
   enabled: z.boolean().optional(),
@@ -217,6 +220,19 @@ export const patchRequestSchema = z.object({
   assessorId: z.string().optional(),
   adminNotes: z.string().optional().nullable(),
   assessmentType: z.enum(["GENERAL", "PDP_CHECK"]).optional(),
+  // Approver-built session set; omitted = the division's preset for the
+  // employee's grade band and the chosen assessment type.
+  customSessions: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(100),
+        description: z.string().max(1000).optional().nullable(),
+        durationMin: z.number().int().min(1).max(480),
+      })
+    )
+    .min(1)
+    .max(MAX_CUSTOM_SESSIONS)
+    .optional(),
 });
 
 // ---- PDPs ----

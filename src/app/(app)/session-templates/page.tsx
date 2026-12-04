@@ -40,6 +40,7 @@ interface SessionTemplate {
   gradeBand: "jun" | "mid" | "sen";
   key: string;
   title: string;
+  description: string | null;
   order: number;
   durationMin: number;
   enabled: boolean;
@@ -64,6 +65,7 @@ type FormState = {
   assessmentType: "GENERAL" | "PDP_CHECK";
   gradeBand: "jun" | "mid" | "sen";
   title: string;
+  description: string;
   durationMin: string;
   enabled: boolean;
 };
@@ -72,6 +74,7 @@ const EMPTY_FORM: FormState = {
   assessmentType: "GENERAL",
   gradeBand: "jun",
   title: "",
+  description: "",
   durationMin: "60",
   enabled: true,
 };
@@ -144,6 +147,7 @@ export default function SessionTemplatesPage() {
       assessmentType: t.assessmentType,
       gradeBand: t.gradeBand,
       title: t.title,
+      description: t.description ?? "",
       durationMin: String(t.durationMin),
       enabled: t.enabled,
     });
@@ -172,6 +176,7 @@ export default function SessionTemplatesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: form.title,
+          description: form.description,
           durationMin,
           enabled: form.enabled,
         }),
@@ -190,6 +195,7 @@ export default function SessionTemplatesPage() {
           assessmentType: form.assessmentType,
           gradeBand: form.gradeBand,
           title: form.title,
+          description: form.description,
           durationMin,
           order,
           enabled: form.enabled,
@@ -221,6 +227,22 @@ export default function SessionTemplatesPage() {
     if (!res.ok) fetchTemplates(divisionId); // revert to server truth on failure
   }
 
+  // Inline edits (name, description, duration) save on blur / Enter. The row
+  // updates optimistically; a failed save re-syncs from the server.
+  async function patchTemplate(
+    t: SessionTemplate,
+    patch: Partial<Pick<SessionTemplate, "title" | "description" | "durationMin">>
+  ): Promise<boolean> {
+    setTemplates((prev) => prev.map((x) => (x.id === t.id ? { ...x, ...patch } : x)));
+    const res = await fetch(`/api/session-templates/${t.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) fetchTemplates(divisionId);
+    return res.ok;
+  }
+
   async function handleDelete(t: SessionTemplate) {
     const ok = await confirm({
       title: `Delete “${t.title}”?`,
@@ -233,6 +255,14 @@ export default function SessionTemplatesPage() {
       method: "DELETE",
     });
     if (res.ok) fetchTemplates(divisionId);
+    else {
+      const data = await res.json().catch(() => null);
+      await confirm({
+        title: "Can’t delete this session",
+        description: data?.error?.message || "Failed to delete the session.",
+        confirmLabel: "OK",
+      });
+    }
   }
 
   const rowsFor = (
@@ -297,14 +327,15 @@ export default function SessionTemplatesPage() {
         <div>
           <h1 className="page-title">Session templates</h1>
           <p className="page-subtitle mt-1">
-            Configure how many sessions and which types are generated for new
-            assessments, per grade band. Toggle a session off to skip it without
-            deleting it.
+            The default preset of sessions every new assessment gets, per grade
+            band. Click a name or description to edit it in place; toggle a
+            session off to skip it without deleting it. When approving a request
+            you can still pick a custom set instead.
             {/* The division actually on screen — a super-admin opens on their
                 own but may switch, and naming `ownDivision` here would then
                 caption the wrong one. */}
             {selectedDivisionName && (
-              <> — showing <strong>{selectedDivisionName}</strong>.</>
+              <> Showing <strong>{selectedDivisionName}</strong>.</>
             )}
           </p>
           {isSuperAdmin && divisions.length > 0 && (
@@ -397,6 +428,16 @@ export default function SessionTemplatesPage() {
                   placeholder="e.g. Technical 1, Live Coding, System Design…"
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
                   required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Description</Label>
+                <textarea
+                  className="w-full min-h-[72px] rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={form.description}
+                  placeholder="What this session covers, e.g. JS core, async, Node internals"
+                  maxLength={1000}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
@@ -499,17 +540,16 @@ export default function SessionTemplatesPage() {
                     </div>
                     {sub.rows.length === 0 ? (
                       <p className="px-4 py-4 text-sm text-muted-foreground">
-                        No sessions — new assessments fall back to built-in
-                        defaults.
+                        No sessions yet.
                       </p>
                     ) : (
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="w-16">On</TableHead>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Key</TableHead>
-                            <TableHead>Duration</TableHead>
+                            <TableHead className="w-12">On</TableHead>
+                            <TableHead className="w-8">#</TableHead>
+                            <TableHead>Name &amp; description</TableHead>
+                            <TableHead className="w-32">Duration</TableHead>
                             <TableHead className="text-right">
                               Actions
                             </TableHead>
@@ -532,21 +572,42 @@ export default function SessionTemplatesPage() {
                                   aria-label={`Enable ${t.title}`}
                                 />
                               </TableCell>
-                              <TableCell className="font-medium">
-                                {t.title}
-                                {!t.enabled && (
-                                  <span className="ml-2 text-[11px] text-muted-foreground">
-                                    (off)
-                                  </span>
-                                )}
+                              <TableCell className="text-muted-foreground tabular-nums">
+                                {sub.rows.indexOf(t) + 1}
                               </TableCell>
-                              <TableCell>
-                                <code className="text-xs text-muted-foreground">
-                                  {t.key}
-                                </code>
+                              <TableCell className="min-w-0 whitespace-normal">
+                                <InlineText
+                                  value={t.title}
+                                  ariaLabel={`Name of ${t.title}`}
+                                  className="font-medium"
+                                  required
+                                  maxLength={100}
+                                  onSave={(title) => patchTemplate(t, { title })}
+                                />
+                                <InlineText
+                                  value={t.description ?? ""}
+                                  ariaLabel={`Description of ${t.title}`}
+                                  placeholder="Add a description…"
+                                  className="text-xs text-muted-foreground"
+                                  multiline
+                                  maxLength={1000}
+                                  onSave={(description) =>
+                                    patchTemplate(t, { description: description || null })
+                                  }
+                                />
                               </TableCell>
                               <TableCell className="text-muted-foreground">
-                                {t.durationMin} min
+                                <span className="inline-flex items-center gap-1">
+                                  <InlineText
+                                    value={String(t.durationMin)}
+                                    ariaLabel={`Duration of ${t.title} in minutes`}
+                                    className="w-14 text-right tabular-nums"
+                                    numeric
+                                    required
+                                    onSave={(v) => patchTemplate(t, { durationMin: Number(v) })}
+                                  />
+                                  min
+                                </span>
                               </TableCell>
                               <TableCell className="text-right">
                                 <div className="flex justify-end gap-1">
@@ -560,6 +621,12 @@ export default function SessionTemplatesPage() {
                                   <Button
                                     variant="destructive"
                                     size="sm"
+                                    disabled={sub.rows.length <= 1}
+                                    title={
+                                      sub.rows.length <= 1
+                                        ? "A preset needs at least one session"
+                                        : undefined
+                                    }
                                     onClick={() => handleDelete(t)}
                                   >
                                     Delete
@@ -581,5 +648,113 @@ export default function SessionTemplatesPage() {
 
       {confirmDialog}
     </div>
+  );
+}
+
+/**
+ * A value that reads as plain text and turns into an input on click. Saves on
+ * blur or Enter (Cmd/Ctrl+Enter when multiline), Escape cancels. Empty values
+ * are rejected when `required`; numeric fields accept 1–480.
+ */
+function InlineText({
+  value,
+  onSave,
+  ariaLabel,
+  placeholder,
+  className = "",
+  multiline = false,
+  numeric = false,
+  required = false,
+  maxLength,
+}: {
+  value: string;
+  onSave: (value: string) => Promise<boolean> | void;
+  ariaLabel: string;
+  placeholder?: string;
+  className?: string;
+  multiline?: boolean;
+  numeric?: boolean;
+  required?: boolean;
+  maxLength?: number;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    if (!editing) setDraft(value);
+  }, [value, editing]);
+
+  function commit() {
+    const next = draft.trim();
+    setEditing(false);
+    if (next === value.trim()) return;
+    if (required && !next) return setDraft(value);
+    if (numeric) {
+      const n = Number(next);
+      if (!Number.isInteger(n) || n < 1 || n > 480) return setDraft(value);
+    }
+    void onSave(next);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Escape") {
+      setDraft(value);
+      setEditing(false);
+    } else if (e.key === "Enter" && (!multiline || e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      commit();
+    }
+  }
+
+  const base =
+    "block w-full rounded-md px-1.5 py-0.5 -mx-1.5 text-left outline-none";
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        aria-label={`Edit: ${ariaLabel}`}
+        title="Click to edit"
+        onClick={() => setEditing(true)}
+        className={`${base} cursor-text hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring whitespace-pre-wrap break-words ${className} ${
+          value ? "" : "italic text-muted-foreground/70"
+        }`}
+      >
+        {value || placeholder || "—"}
+      </button>
+    );
+  }
+
+  const inputClass = `${base} bg-background ring-2 ring-ring ${className}`;
+  return multiline ? (
+    <textarea
+      autoFocus
+      aria-label={ariaLabel}
+      rows={2}
+      maxLength={maxLength}
+      value={draft}
+      placeholder={placeholder}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={onKeyDown}
+      className={`${inputClass} resize-y`}
+    />
+  ) : (
+    <input
+      autoFocus
+      aria-label={ariaLabel}
+      type={numeric ? "number" : "text"}
+      min={numeric ? 1 : undefined}
+      max={numeric ? 480 : undefined}
+      maxLength={maxLength}
+      value={draft}
+      placeholder={placeholder}
+      // Renaming is the common case — start with the old value selected.
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={onKeyDown}
+      className={inputClass}
+    />
   );
 }
