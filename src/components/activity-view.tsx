@@ -58,7 +58,7 @@ export function ActivityView({ stats }: { stats: ActivityStats }) {
         <div>
           <h1 className="page-title">Activity{stats.division ? ` · ${stats.division.name}` : ""}</h1>
           <p className="page-subtitle mt-1">
-            Who uses the app and how. Visible to super admins only; events are kept for 180 days.
+            Who uses the app and how. Visible to super admins and the ACTIVITY_VIEWER_EMAILS list; events are kept for 180 days.
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">

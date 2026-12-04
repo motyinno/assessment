@@ -9,6 +9,8 @@
 export interface NavUser {
   role: string;
   isSuperAdmin?: boolean;
+  /** Super admin or listed in ACTIVITY_VIEWER_EMAILS (lib/activity-access.ts). */
+  canViewActivity?: boolean;
 }
 
 export interface NavTab {
@@ -92,7 +94,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "shield",
     group: "admin",
     tabs: [
-      { href: "/admin/activity", label: "Activity", visible: superAdmin },
+      { href: "/admin/activity", label: "Activity", visible: (u) => superAdmin(u) || Boolean(u.canViewActivity) },
       { href: "/admin/hrm-sync", label: "HRM sync", visible: superAdmin },
     ],
   },
