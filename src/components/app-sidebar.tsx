@@ -20,6 +20,7 @@ interface SidebarProps {
     email: string;
     role: string;
     isSuperAdmin?: boolean;
+    canViewActivity?: boolean;
     photoFileName?: string | null;
   };
 }
