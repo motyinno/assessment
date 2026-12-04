@@ -100,6 +100,7 @@ interface SessionInfo {
   id: string;
   type: string;
   title?: string | null;
+  description?: string | null;
   status: string;
   order: number;
   durationMin: number;
@@ -772,6 +773,11 @@ export default function AssessmentDetailPage() {
                             </p>
                             <SessionStatusBadge status={s.status} />
                           </div>
+                          {s.description && (
+                            <p className="mt-0.5 text-xs text-muted-foreground whitespace-pre-wrap break-words">
+                              {s.description}
+                            </p>
+                          )}
                         </div>
                         {s.status === "COMPLETED" && (
                           <div className="flex flex-wrap items-center gap-1.5 shrink-0 justify-end">

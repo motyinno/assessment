@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma";
 import { requireAdminScope } from "@/lib/auth-helpers";
 import { isSuperAdmin } from "@/lib/roles";
 import { isUserInScope } from "@/lib/admin-scope";
-import { buildSessionsForGrade } from "@/lib/assessment-sessions";
+import { buildCustomSessions, buildSessionsForGrade } from "@/lib/assessment-sessions";
 import { assessorsOutsidePool } from "@/lib/assessor-suggestion";
 import { resolveUserDivision } from "@/lib/user-division";
 import { patchRequestSchema } from "@/lib/schemas";
@@ -29,7 +29,8 @@ export async function PATCH(
   const { id } = await params;
   const parsed = await parseJsonBody(req, patchRequestSchema);
   if (parsed.error) return parsed.error;
-  const { status, assessorIds, assessorId, adminNotes, assessmentType } = parsed.data;
+  const { status, assessorIds, assessorId, adminNotes, assessmentType, customSessions } =
+    parsed.data;
 
   // Backwards-compat: accept either explicit array or single legacy id.
   const allAssessorIds = Array.from(
@@ -68,12 +69,14 @@ export async function PATCH(
       );
     }
 
-    const division = await resolveUserDivision(request.userId);
-    const sessionTemplates = await buildSessionsForGrade(
-      request.grade,
-      resolvedType,
-      division?.id ?? null
-    );
+    // Either the approver's custom set or the division preset.
+    const sessionTemplates = customSessions
+      ? buildCustomSessions(customSessions)
+      : await buildSessionsForGrade(
+          request.grade,
+          resolvedType,
+          (await resolveUserDivision(request.userId))?.id ?? null
+        );
 
     // Create assessment + participants + sessions + flip the request status
     // atomically.
@@ -103,6 +106,7 @@ export async function PATCH(
             assessmentId: assessment.id,
             type: t.type,
             title: t.title,
+            description: t.description ?? null,
             status: t.status as never,
             order: t.order,
             durationMin: t.durationMin,

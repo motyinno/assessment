@@ -23,7 +23,8 @@ import {
 import { Label } from "@/components/ui/label";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Trash2 } from "lucide-react";
-import { gradeLabel, baseGrade } from "@/lib/grades";
+import { gradeLabel } from "@/lib/grades";
+import { MAX_CUSTOM_SESSIONS } from "@/lib/assessment-sessions";
 import { isSuperAdmin } from "@/lib/roles";
 
 interface RequestUser {
@@ -61,6 +62,21 @@ interface AssessmentRequest {
   assessment: Assessment | null;
 }
 
+type AssessmentKind = "GENERAL" | "PDP_CHECK";
+
+interface PresetSession {
+  title: string;
+  description: string | null;
+  durationMin: number;
+}
+
+function describePreset(sessions: PresetSession[] | undefined): string {
+  if (!sessions) return "Loading preset…";
+  const total = sessions.reduce((n, s) => n + s.durationMin, 0);
+  const hours = total % 60 === 0 ? `${total / 60} h` : `${total} min`;
+  return `${sessions.length} session${sessions.length === 1 ? "" : "s"} · ${hours} total`;
+}
+
 export default function RequestsPage() {
   const { data: session, status } = useSession();
   const superAdmin = isSuperAdmin(
@@ -84,6 +100,11 @@ export default function RequestsPage() {
     departments: Record<string, Array<{ id: string; name: string }>>;
   } | null>(null);
   const [loadingSuggestion, setLoadingSuggestion] = useState(false);
+  // Sessions: the division preset for each assessment type, or a custom set
+  // the approver builds (starting from the preset).
+  const [presets, setPresets] = useState<Partial<Record<AssessmentKind, PresetSession[]>>>({});
+  const [sessionMode, setSessionMode] = useState<"preset" | "custom">("preset");
+  const [customSessions, setCustomSessions] = useState<PresetSession[]>([]);
 
   useEffect(() => {
     if (status === "loading") return;
@@ -122,10 +143,63 @@ export default function RequestsPage() {
     setAssessmentType("GENERAL");
     setSuggestion(null);
     setAssessors([]);
+    setPresets({});
+    setSessionMode("preset");
+    setCustomSessions([]);
     setOpen(true);
     void fetchAssessors(req.user.divisionId);
     void loadSuggestion(req.id, "GENERAL", true);
+    void loadPreset(req.id, "GENERAL");
+    void loadPreset(req.id, "PDP_CHECK");
   }
+
+  async function loadPreset(requestId: string, type: AssessmentKind) {
+    const res = await fetch(
+      `/api/assessment-requests/${requestId}/session-preset?assessmentType=${type}`
+    );
+    if (!res.ok) return;
+    const data = (await res.json()) as { sessions: PresetSession[] };
+    setPresets((prev) => ({ ...prev, [type]: data.sessions }));
+  }
+
+  function startCustom() {
+    setSessionMode("custom");
+    // Start from the preset so "one more session" is a single click.
+    if (customSessions.length === 0) {
+      setCustomSessions((presets[assessmentType] ?? []).map((s) => ({ ...s })));
+    }
+  }
+
+  function setCustomCount(count: number) {
+    const n = Math.max(1, Math.min(MAX_CUSTOM_SESSIONS, count));
+    setCustomSessions((prev) => {
+      if (n <= prev.length) return prev.slice(0, n);
+      const preset = presets[assessmentType] ?? [];
+      const next = [...prev];
+      for (let i = prev.length; i < n; i++) {
+        next.push(
+          preset[i]
+            ? { ...preset[i] }
+            : { title: `Session ${i + 1}`, description: null, durationMin: 60 }
+        );
+      }
+      return next;
+    });
+  }
+
+  function updateCustom(idx: number, patch: Partial<PresetSession>) {
+    setCustomSessions((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
+  }
+
+  const customValid =
+    customSessions.length > 0 &&
+    customSessions.every(
+      (s) =>
+        s.title.trim() &&
+        Number.isInteger(s.durationMin) &&
+        s.durationMin >= 1 &&
+        s.durationMin <= 480
+    );
 
   async function loadSuggestion(
     requestId: string,
@@ -174,6 +248,9 @@ export default function RequestsPage() {
 
   function onAssessmentTypeChange(type: "GENERAL" | "PDP_CHECK") {
     setAssessmentType(type);
+    // A custom set was built from the other type's preset — start over.
+    setSessionMode("preset");
+    setCustomSessions([]);
     if (selected) void loadSuggestion(selected.id, type, true);
   }
 
@@ -201,6 +278,14 @@ export default function RequestsPage() {
       if (selectedAssessorIds.length === 0) return;
       payload.assessorIds = selectedAssessorIds;
       payload.assessmentType = assessmentType;
+      if (sessionMode === "custom") {
+        if (!customValid) return;
+        payload.customSessions = customSessions.map((s) => ({
+          title: s.title.trim(),
+          description: s.description,
+          durationMin: s.durationMin,
+        }));
+      }
     }
 
     const res = await fetch(`/api/assessment-requests/${selected.id}`, {
@@ -360,7 +445,7 @@ export default function RequestsPage() {
                       <span className="font-medium">General assessment</span>
                     </div>
                     <span className="text-xs text-muted-foreground ml-5">
-                      {baseGrade(selected.grade) === "jun" ? "2 technical" : "3 technical"} sessions, 1 hr each
+                      {describePreset(presets.GENERAL)}
                     </span>
                   </label>
                   <label
@@ -380,10 +465,111 @@ export default function RequestsPage() {
                       <span className="font-medium">PDP review</span>
                     </div>
                     <span className="text-xs text-muted-foreground ml-5">
-                      1 tech session, 1 hr
+                      {describePreset(presets.PDP_CHECK)}
                     </span>
                   </label>
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Sessions</Label>
+                <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={sessionMode === "preset" ? "secondary" : "ghost"}
+                    onClick={() => setSessionMode("preset")}
+                  >
+                    Default preset
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={sessionMode === "custom" ? "secondary" : "ghost"}
+                    onClick={startCustom}
+                    disabled={!presets[assessmentType]}
+                  >
+                    Custom
+                  </Button>
+                </div>
+
+                {sessionMode === "preset" ? (
+                  <ol className="rounded-md border divide-y divide-border text-sm">
+                    {(presets[assessmentType] ?? []).map((s, i) => (
+                      <li key={i} className="flex items-start gap-3 px-3 py-2">
+                        <span className="w-4 shrink-0 text-muted-foreground tabular-nums">{i + 1}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium">{s.title}</p>
+                          {s.description && (
+                            <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
+                              {s.description}
+                            </p>
+                          )}
+                        </div>
+                        <span className="shrink-0 text-xs text-muted-foreground">{s.durationMin} min</span>
+                      </li>
+                    ))}
+                    {!presets[assessmentType] && (
+                      <li className="px-3 py-2 text-muted-foreground">Loading…</li>
+                    )}
+                  </ol>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground">Number of sessions</span>
+                      <div className="inline-flex items-center rounded-md border">
+                        <button
+                          type="button"
+                          className="px-2.5 py-1 hover:bg-muted disabled:opacity-40"
+                          onClick={() => setCustomCount(customSessions.length - 1)}
+                          disabled={customSessions.length <= 1}
+                          aria-label="One session fewer"
+                        >
+                          −
+                        </button>
+                        <span className="w-8 text-center font-medium tabular-nums">
+                          {customSessions.length}
+                        </span>
+                        <button
+                          type="button"
+                          className="px-2.5 py-1 hover:bg-muted disabled:opacity-40"
+                          onClick={() => setCustomCount(customSessions.length + 1)}
+                          disabled={customSessions.length >= MAX_CUSTOM_SESSIONS}
+                          aria-label="One more session"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <ol className="rounded-md border divide-y divide-border">
+                      {customSessions.map((s, i) => (
+                        <li key={i} className="flex items-center gap-2 px-3 py-2 text-sm">
+                          <span className="w-4 shrink-0 text-muted-foreground tabular-nums">{i + 1}</span>
+                          <input
+                            className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1 text-sm"
+                            value={s.title}
+                            maxLength={100}
+                            aria-label={`Session ${i + 1} name`}
+                            onChange={(e) => updateCustom(i, { title: e.target.value })}
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            max={480}
+                            className="w-16 rounded-md border border-input bg-background px-2 py-1 text-right text-sm tabular-nums"
+                            value={Number.isFinite(s.durationMin) ? s.durationMin : ""}
+                            aria-label={`Session ${i + 1} duration in minutes`}
+                            onChange={(e) => updateCustom(i, { durationMin: Number(e.target.value) })}
+                          />
+                          <span className="text-xs text-muted-foreground">min</span>
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="text-xs text-muted-foreground">
+                      Only for this assessment — the preset stays as configured in Session templates.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -538,7 +724,10 @@ export default function RequestsPage() {
                 </Button>
                 <Button
                   onClick={() => handleDecision("APPROVED")}
-                  disabled={selectedAssessorIds.length === 0}
+                  disabled={
+                    selectedAssessorIds.length === 0 ||
+                    (sessionMode === "custom" && !customValid)
+                  }
                 >
                   Approve
                 </Button>
