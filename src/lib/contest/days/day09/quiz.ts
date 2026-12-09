@@ -68,7 +68,7 @@ export const day09Quiz: Question[] = [
       },
       {
         id: "b",
-        text: "Keep scores in a Redis sorted set: ZINCRBY per catch, ZREVRANGE 0 9 to read",
+        text: "Keep scores in a Redis sorted set: ZINCRBY per catch, ZRANGE scores 0 9 REV to read",
         why: "Right. A sorted set keeps members ordered as they change, so both the update and the top ten are logarithmic and stay in memory.",
       },
       {
@@ -103,13 +103,13 @@ export const day09Quiz: Question[] = [
       },
       {
         id: "c",
-        text: "The one whose member name sorts later (in ZREVRANGE)",
+        text: "The one whose member name sorts later (in a REV range)",
         why: "Right. Ties are broken by the member string, byte by byte. To reward whoever got there first, fold the time into the score itself.",
       },
       {
         id: "d",
         text: "Both are shown at the same position, and the list gets 11 entries",
-        why: "ZREVRANGE 0 9 always returns exactly ten members if there are ten.",
+        why: "ZRANGE 0 9 REV always returns exactly ten members if there are ten.",
       },
     ],
     correct: "c",
@@ -122,7 +122,7 @@ export const day09Quiz: Question[] = [
     prompt: "Match each Redis command to its job in the game.",
     left: [
       { id: "zincrby", text: "ZINCRBY" },
-      { id: "zrevrange", text: "ZREVRANGE" },
+      { id: "zrevrange", text: "ZRANGE … REV" },
       { id: "zrevrank", text: "ZREVRANK" },
       { id: "pfadd", text: "PFADD / PFCOUNT" },
     ],
@@ -134,6 +134,6 @@ export const day09Quiz: Question[] = [
     ],
     pairs: { zincrby: "add", zrevrange: "top", zrevrank: "rank", pfadd: "unique" },
     explanation:
-      "Sorted sets cover scores, the top list and any player's rank. HyperLogLog (PFADD/PFCOUNT) counts distinct players within about 1% using a fixed 12 KB, however many there are.",
+      "Sorted sets cover scores, the top list and any player's rank (ZRANGE … REV replaced ZREVRANGE in Redis 6.2). HyperLogLog (PFADD/PFCOUNT) counts distinct players within about 1% using a fixed 12 KB, however many there are.",
   },
 ];

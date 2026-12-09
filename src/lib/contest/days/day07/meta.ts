@@ -19,14 +19,14 @@ export const day07Meta: DayMeta = {
       { title: "Main database", subtitle: "2M products", shape: "db" },
     ],
     bullets: [
-      "A LIKE with a leading wildcard can't use an index: every search reads every product.",
+      "A LIKE with a leading wildcard can't use a regular B-tree index, so every search reads every product.",
       "Most shoppers type the same first few letters: \"gi\", \"gif\", \"gift\".",
       "Sellers change prices all day, and a shopper who sees $45 in results shouldn't find $60 on the product page.",
     ],
     facts: [
       { label: "Products", value: "2,000,000" },
       { label: "Peak keystrokes", value: "3,000 / s" },
-      { label: "Response target", value: "150 ms" },
+      { label: "Results after typing stops", value: "300 ms" },
       { label: "Price freshness", value: "60 s" },
     ],
   },

@@ -37,16 +37,17 @@ export interface PoolLoad {
 }
 
 /**
- * A pool of identical servers behind a load balancer. Response time follows
- * the usual queueing curve: `serviceMs` when idle, twice that at half busy,
- * climbing steeply near full. Past capacity the excess is dropped.
+ * A pool of identical multi-core servers behind a load balancer. Response
+ * time stays close to `serviceMs` until the pool is about 70% busy, then
+ * climbs steeply: 3× at 80%, ~8× at 90%. Past capacity the excess is dropped.
  */
 export function pool(load: number, perServer: number, count: number, serviceMs: number): PoolLoad {
   const capacity = Math.max(0, perServer * count);
   if (capacity === 0) return { busy: 1, served: 0, dropped: load, latencyMs: Infinity };
   const served = Math.min(load, capacity);
   const busy = served / capacity;
-  const latencyMs = serviceMs / Math.max(0.05, 1 - Math.min(busy, 0.95));
+  const b = Math.min(busy, 0.95);
+  const latencyMs = serviceMs * (1 + b ** 4 / (1 - b));
   return { busy, served, dropped: load - served, latencyMs };
 }
 

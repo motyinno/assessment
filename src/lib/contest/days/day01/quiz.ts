@@ -41,7 +41,7 @@ export const day01Quiz: Question[] = [
       {
         id: "d",
         text: "On first view, resized on the fly by the CDN",
-        why: "It works for some products, but the first viewer of every image pays the resize cost, and a viral photo hits your resizer from every edge at once.",
+        why: "A real production pattern (imgix, Cloudflare Images, Thumbor), with an origin shield to collapse repeat requests. The cost is one more service to run and a slow first view of every image, which this feed wants to avoid.",
       },
     ],
     correct: "c",
@@ -58,7 +58,7 @@ export const day01Quiz: Question[] = [
     placeholder: "e.g. 10000",
     helpers: [{ label: "minutes → seconds", op: "×", value: 60 }],
     explanation:
-      "The queue grows by 400 − 340 = 60 jobs a second, for 900 seconds: 54,000 jobs. At 340 a second the workers clear that in under 3 minutes once the spike passes, so you don't need workers for the full peak.",
+      "The queue grows by 400 − 340 = 60 jobs a second, for 900 seconds: 54,000 jobs. Once the spike passes, uploads keep coming at about 40 a second, so the pile shrinks by roughly 300 a second and is gone in about 3 minutes. You don't need workers for the full peak.",
   },
   {
     id: "crash",

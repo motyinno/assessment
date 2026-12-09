@@ -17,14 +17,14 @@ export const day06Quiz: Question[] = [
   {
     id: "success",
     kind: "estimate",
-    prompt: "While the provider is slow, 20% of calls time out, each attempt independently. With 2 retries, what percent of payments still fail?",
+    prompt: "While the provider is slow, 20% of calls time out, each attempt independently. With 2 retries, what percent of payments still end with no answer?",
     unit: "%",
     answer: 0.2 ** 3 * 100,
     tolerance: 0.15,
     placeholder: "e.g. 5",
     helpers: [{ label: "share → percent", op: "×", value: 100 }],
     explanation:
-      "A payment fails only if all three attempts fail: 0.2 × 0.2 × 0.2 = 0.8%. So 99.2% succeed. Each retry multiplies the failure rate by 0.2 — the first one buys a lot, later ones buy little and cost time.",
+      "A payment ends with no answer only if all three attempts time out: 0.2 × 0.2 × 0.2 = 0.8%. So 99.2% get an answer. Each retry multiplies the failure rate by 0.2 — the first one buys a lot, later ones buy little and cost time.",
   },
   {
     id: "key",
@@ -38,8 +38,8 @@ export const day06Quiz: Question[] = [
       },
       {
         id: "b",
-        text: "The order id, saved with the order before the first call",
-        why: "Every attempt for this order carries the same key, even after a crash and restart, so the provider charges at most once.",
+        text: "A payment-attempt id, created and saved with the order before the first call",
+        why: "Every retry of this attempt carries the same key, even after a crash and restart, so the provider charges at most once. If the shopper tries a new card after a decline, that's a new attempt with a new key.",
       },
       {
         id: "c",
@@ -54,7 +54,7 @@ export const day06Quiz: Question[] = [
     ],
     correct: "b",
     explanation:
-      "The key identifies the intent — this order's payment — not the attempt. Generate it once and store it before calling out, so every retry, from any server, reuses it.",
+      "The key identifies one payment attempt, not one HTTP call. Generate it once and store it before calling out, so every retry, from any server, reuses it. Providers like Stripe remember the first result for a key, declines included, so a deliberate new attempt — another card, a changed amount — needs a fresh key.",
   },
   {
     id: "jitter",

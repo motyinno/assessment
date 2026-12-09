@@ -26,7 +26,7 @@ export const day10Quiz: Question[] = [
     placeholder: "e.g. 100000",
     helpers: [{ label: "minutes → seconds", op: "×", value: 60 }],
     explanation:
-      "The queue grows by 1,200 a second for 240 seconds: 288,000 orders. At 1,200 a second the last of them is written about 4 minutes later — slower than usual, but not a single failed checkout.",
+      "The queue grows by 1,200 a second for 240 seconds: 288,000 orders. New orders keep arriving at about 200 a second, so it drains at roughly 1,000 a second and the last of them is written roughly 4–5 minutes later. No checkout fails — but the shopper sees \"order received, confirming\", not \"confirmed\": stock is reserved synchronously at checkout so nothing is oversold, and a payment can still fail later and needs a follow-up email.",
   },
   {
     id: "autoscale",

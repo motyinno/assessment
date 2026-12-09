@@ -26,8 +26,8 @@ export const day02Meta: DayMeta = {
     facts: [
       { label: "Short links", value: "100,000,000" },
       { label: "Link record", value: "~500 B" },
-      { label: "Redirects per day", value: "50,000,000" },
-      { label: "Peak redirects", value: "6,000 / s" },
+      { label: "Redirects per day", value: "500,000,000" },
+      { label: "Peak redirects", value: "60,000 / s" },
     ],
   },
 };

@@ -27,10 +27,10 @@ const QUEUE_COST = 40;
 const CDNS: Record<string, { label: string; share: number; cost: number; detail: string }> = {
   none: { label: "None", share: 0, cost: 0, detail: "every request reaches the servers" },
   static: { label: "Images and scripts", share: 0.4, cost: 100, detail: "40% of requests" },
-  pages: { label: "Catalog and product pages too", share: 0.85, cost: 300, detail: "85% of requests" },
+  pages: { label: "Catalog and product pages too", share: 0.85, cost: 300, detail: "85% of requests · purged at 00:00 for sale prices" },
 };
 
-const LATENCY_LIMIT_MS = 300;
+const LATENCY_LIMIT_MS = 250;
 const ORDER_WAIT_LIMIT_MIN = 10;
 const BUDGET = 600;
 const LATENCY_CHART_CAP = 2000;
@@ -111,7 +111,7 @@ export const day10Build: BuildDef = {
       default: "sync",
       options: [
         { id: "sync", label: "Written during the request", detail: "checkout waits for the database" },
-        { id: "queue", label: "Through a queue", detail: `accepted at once, written in order · ${money(QUEUE_COST)}/mo` },
+        { id: "queue", label: "Through a queue", detail: `stock reserved, \"order received\" at once, written in order · ${money(QUEUE_COST)}/mo` },
       ],
     },
   ],
@@ -236,11 +236,11 @@ export const day10Build: BuildDef = {
     know: [
       `Requests: ${BASE_RPS.toLocaleString("en-US")} a second before midnight, up to ${PEAK_RPS.toLocaleString("en-US")} within ${SALE.rise} minutes of 00:00, held for ${SALE.hold} minutes, then easing off over ${SALE.fall}.`,
       `Orders: ${BASE_ORDERS} a second, rushing to ${PEAK_ORDERS.toLocaleString("en-US")} a second for the first ${RUSH.hold} minutes after midnight, back to normal ${RUSH.fall} minutes later. The database writes ${DB_ORDERS.toLocaleString("en-US")} orders a second.`,
-      `The CDN answers 40% of requests with images and scripts (${money(CDNS.static.cost)}/mo), or 85% with catalog and product pages too (${money(CDNS.pages.cost)}/mo).`,
-      `A web server handles ${SERVER_RPS} requests a second at ${SERVER_MS} ms when idle; response time grows like a queue as it fills, and requests beyond capacity are dropped. Each always-on server costs ${money(SERVER_COST)} a month.`,
+      `The CDN answers 40% of requests with images and scripts (${money(CDNS.static.cost)}/mo), or 85% with catalog and product pages too (${money(CDNS.pages.cost)}/mo). Pages cached before midnight would show pre-sale prices, so the page cache is purged at 00:00 (or prices are fetched separately from a cached page shell).`,
+      `A web server handles ${SERVER_RPS} requests a second at ${SERVER_MS} ms when not too busy; response time stays close to that until about 70% busy, then climbs (about 3× at 80%, 8× at 90%), and requests beyond capacity are dropped. Each always-on server costs ${money(SERVER_COST)} a month.`,
       `Every minute the autoscaler looks at last minute's load and asks for enough servers to sit at the target. New servers boot in ${COLD_BOOT_MIN} minutes, or ${WARM_BOOT_MIN} from a warm pool (${money(WARM_POOL_COST)}/mo). It never drops below the minimum or goes above ${MAX_SERVERS}.`,
       `A scheduled action at 23:50 asks for ${Object.values(SCHEDULES).join(", ")} servers (your pick), booting in ${COLD_BOOT_MIN} minutes, and holds that floor until 00:30; the autoscaler can still add more. One night a year costs next to nothing.`,
-      `Orders written during the request fail when the database is full. Through a queue (${money(QUEUE_COST)}/mo) they are accepted at once and written in order.`,
+      `Orders written during the request fail when the database is full. Through a queue (${money(QUEUE_COST)}/mo) checkout still reserves stock synchronously in a fast per-product counter (so nothing is oversold), tells the shopper \"order received, confirming\", and the order is written and charged in order — a payment that fails later gets a follow-up email.`,
     ],
     pass: [
       `Responses stay under ${LATENCY_LIMIT_MS} ms`,
