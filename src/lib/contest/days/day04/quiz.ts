@@ -17,19 +17,19 @@ export const day04Quiz: Question[] = [
   {
     id: "lag",
     kind: "estimate",
-    prompt: "During a lag spike, replicas are 20 s behind. Customers place 300 orders a second, and each customer opens their orders right away and then every 10 seconds. If their reads stay on the primary until a replica has their order, how many reads a second does that send to the primary?",
+    prompt: "During a lag spike, replicas are 20 s behind, and customers place 300 orders a second. Until a replica has a customer's order, their reads go to the primary: on average 1 read right after ordering plus 1 for every 10 s they wait. How many reads a second does that send to the primary?",
     unit: "reads/s",
     answer: 300 * (1 + 20 / 10),
     tolerance: 0.15,
     placeholder: "e.g. 500",
     helpers: [],
     explanation:
-      "Each order brings 1 read right away plus 2 more during the 20 s: 3 reads, × 300 orders = 900 a second. On a normal day, with 0.2 s of lag, it's barely 300. That's why waiting for the replica beats a fixed window: you pay for the lag only while it's there.",
+      "Each order brings 1 + 20 ÷ 10 = 3 reads, × 300 orders = 900 a second. On a normal day, with 0.2 s of lag, it's barely 300. That's why waiting for the replica beats a fixed window: you pay for the lag only while it's there.",
   },
   {
     id: "what-lag",
     kind: "choice",
-    prompt: "A customer places an order, and a second later “My orders” doesn't show it. The replica is healthy. What happened?",
+    prompt: "During the 9:20 bulk price update, a customer places an order, and a second later “My orders” doesn't show it. The replicas are up and replaying normally, just 15 s behind. What happened?",
     options: [
       {
         id: "a",
@@ -39,12 +39,12 @@ export const day04Quiz: Question[] = [
       {
         id: "b",
         text: "The read went to a replica that hasn't applied the write yet",
-        why: "Asynchronous replicas copy writes after the primary confirms them. For a few seconds the replica is an older version of the truth.",
+        why: "Asynchronous replicas copy writes after the primary confirms them. Right now they're 15 s behind, so for those 15 s the replica is an older version of the truth.",
       },
       {
         id: "c",
         text: "The browser cached the old page",
-        why: "Possible in general, but the description says the replica serves the old data, and caching wouldn't depend on the sale's load.",
+        why: "The page wasn't cached: it was read fresh, from a replica that is 15 s behind. A cached page would also look stale on quiet days, not only during the bulk update.",
       },
       {
         id: "d",

@@ -21,7 +21,7 @@ export const day10Meta: DayMeta = {
     bullets: [
       "The sale starts at exactly 00:00 and everyone knows it: the countdown has been on the homepage all week.",
       "A new server takes 4 minutes to boot from scratch; the autoscaler only reacts to load it has already seen.",
-      "Most of the traffic is catalog and product pages that are the same for every shopper.",
+      "Most of the traffic is catalog and product pages that are the same for every shopper — all but the prices, which change at 00:00.",
       "An order only has to be saved within a few minutes; failing it at checkout loses the sale.",
     ],
     facts: [

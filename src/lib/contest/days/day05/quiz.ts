@@ -48,7 +48,7 @@ export const day05Quiz: Question[] = [
     id: "duplicates",
     kind: "estimate",
     prompt:
-      "Your queue delivers at least once: 0.1% of pushes get retried after a sender crashes mid-batch, and the provider sends them again. How many users of the 3,000,000 get the deal twice?",
+      "Your queue delivers at least once: after sender crashes mid-batch, 0.1% of the campaign's pushes are delivered twice. How many of the 3,000,000 users get the deal twice?",
     unit: "users",
     answer: 3_000_000 * 0.001,
     tolerance: 0.1,
@@ -115,7 +115,7 @@ export const day05Quiz: Question[] = [
       {
         id: "a",
         text: "Send at 10:00 UTC to everyone",
-        why: "That's 2 a.m. in California and 6 p.m. in Tokyo. Not what Tom asked for.",
+        why: "That's 2 a.m. in California and 7 p.m. in Tokyo. Not what Tom asked for.",
       },
       {
         id: "b",

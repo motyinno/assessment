@@ -201,7 +201,7 @@ export const day07Build: BuildDef = {
       `Without debounce every keystroke sends a search. A 150 ms debounce sends ${DEBOUNCE["150"]} searches per keystroke, 300 ms sends ${DEBOUNCE["300"]}. The debounce is also a wait: the search goes out only that long after the last keystroke.`,
       `On the main database, LIKE '%q%' scans all 2 million products: it handles ${SQL_RPS} searches a second and answers in ${SQL_MS} ms when idle. It costs nothing extra.`,
       `A search node handles ${NODE_RPS} searches a second and answers in ${NODE_MS} ms when idle, for ${money(NODE_COST)} a month. Making changes searchable uses part of its CPU at today's rate of price updates: ${REFRESH["1"] * 100}% when refreshing every second, ${REFRESH["30"] * 100}% every 30 s, ${REFRESH["300"] * 100}% every 5 minutes. A changed price is searchable after one refresh interval.`,
-      `The prefix cache answers ${CACHE_HIT * 100}% of searches in ${CACHE_MS} ms and keeps each result for ${CACHE_TTL_S} s, so a cached price can be that much older. It costs ${money(CACHE_COST)} a month.`,
+      `The prefix cache answers ${CACHE_HIT * 100}% of searches in ${CACHE_MS} ms and keeps each result for ${CACHE_TTL_S} s, so a cached price can be that much older. It costs ${money(CACHE_COST)} a month. The hit rate is the same with or without debounce — a simplification: debounce skips some short, popular prefixes, so a real hit rate drops a little.`,
       "Response time barely moves at half busy, triples at 80% busy and climbs steeply after that. Past full, extra searches are turned away. Shoppers see results after the debounce wait plus the response time of a search the cache can't answer.",
     ],
     pass: [

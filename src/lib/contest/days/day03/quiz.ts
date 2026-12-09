@@ -49,7 +49,7 @@ export const day03Quiz: Question[] = [
       {
         id: "d",
         text: "None, because a bot can't reach more than one server",
-        why: "A bot opens new connections freely, and round robin sends them everywhere.",
+        why: "Round robin works per request, so a bot's attempts go to every server in turn whatever connections it uses.",
       },
     ],
     correct: "b",

@@ -22,7 +22,7 @@ const BOT_PER_MIN = 300;
 const ATTACK = { start: 10, rise: 2, hold: 48, fall: 0 };
 
 const HUMAN_SOLVE = 0.98;
-/** Most bots give up at a CAPTCHA; some pay a solving farm, which takes ~20 s a solve. */
+/** CAPTCHAs filter out cheap bots. Some pay a solving farm; price and the farm's capacity cap how many solves each buys. */
 const BOT_PAYING_SHARE = 0.2;
 const BOT_SOLVES_PER_MIN = 3;
 const FARM_PRICE_PER_1000 = 2;
@@ -58,9 +58,10 @@ function monthlyCost(c: BuildChoices): number {
 /**
  * Attempts over the limit, per minute, for one counter key that sends `perMin`
  * attempts. A shared store sees them all. Local counters each see the share
- * the load balancer sends them: per request, at random. Heavy senders spread
- * evenly (the limit becomes `limit × servers`); a person's 3 retries land
- * unevenly and can trip one server's counter early.
+ * the load balancer sends them: round robin per request. Heavy senders spread
+ * evenly (the limit becomes `limit × servers`); a person's 3 retries, mixed in
+ * with everyone else's traffic, land on whichever server is next, so two can
+ * hit the same one and trip its counter early (averaged over every placement).
  */
 function overLimit(perMin: number, limit: number, store: "local" | "shared", servers: number): number {
   if (store === "shared" || servers === 1) return Math.max(0, perMin - limit);
@@ -153,7 +154,7 @@ export const day03Build: BuildDef = {
     const r = read(c);
     const per = r.key === "account" ? "IP + account" : r.key === "allow" ? "IP, office allowlisted" : "IP";
     const nodes = [
-      { title: "People and bots", subtitle: "POST /login", shape: "pill" as const, edge: "per request" },
+      { title: "People and bots", subtitle: "POST /login", shape: "pill" as const, edge: "round robin" },
       { title: "Load balancer", subtitle: `${r.servers} auth server${r.servers === 1 ? "" : "s"}`, edge: "count" },
       { title: "Rate limiter", subtitle: `${r.limit}/min per ${per} → ${r.action === "captcha" ? "CAPTCHA" : "429"}`, edge: r.store === "shared" ? "INCR" : "allowed" },
     ];
@@ -266,9 +267,9 @@ export const day03Build: BuildDef = {
       `People at home log in ${HOME_RPS} times a second, one address each. ${RETRY_SHARE * 100}% of those are someone who mistyped and tries up to ${RETRY_PER_MIN} times in a minute, on the same account.`,
       `An office of ${OFFICE_STAFF} staff shares one known address. From 9:00 their logins climb over ${OFFICE.rise} minutes to ${OFFICE_PEAK_PER_MIN} a minute, hold for ${OFFICE.hold} minutes and ease off over ${OFFICE.fall}. Each person logs in to their own account.`,
       `From 9:10 bots on ${BOT_IPS} addresses try ${BOT_PER_MIN} leaked email and password pairs a minute each, ramping up over ${ATTACK.rise} minutes, until the end of the hour. Each pair names a different account.`,
-      `Over the limit, a 429 turns the attempt away. A CAPTCHA lets it through if solved: people solve ${HUMAN_SOLVE * 100}%. Solving farms beat most CAPTCHAs for about ${money(FARM_PRICE_PER_1000)} per 1,000, but take ~20 s each: ${BOT_PAYING_SHARE * 100}% of bot addresses pay, and each gets ${BOT_SOLVES_PER_MIN} extra attempts a minute that way. The rest give up.`,
+      `Over the limit, a 429 turns the attempt away. A CAPTCHA lets it through if solved: people solve ${HUMAN_SOLVE * 100}%. A CAPTCHA mainly filters out cheap bots: solving farms beat most CAPTCHAs, but at about ${money(FARM_PRICE_PER_1000)} per 1,000 and with limited capacity. ${BOT_PAYING_SHARE * 100}% of bot addresses pay, and each buys about ${BOT_SOLVES_PER_MIN} solves a minute, so ${BOT_SOLVES_PER_MIN} extra attempts. The rest give up.`,
       `The allowlist gives the office's address its own limit of ${OFFICE_ALLOW_PER_MIN} a minute; everyone else gets the limit you set.`,
-      `The load balancer picks a server for every request. Counters in each auth server only see what lands there: an address sending many attempts gets about servers × the limit, and a person's few retries can land two on one server.`,
+      `The load balancer sends each request to the next server in turn (round robin per request). Counters in each auth server only see what lands there: an address sending many attempts gets about servers × the limit, while a person's few retries, mixed in with everyone else's traffic, can land two on the same server.`,
       `A shared store keeps one count per key for all servers and costs ${money(STORE_COST)} a month. An auth server checks ${SERVER_CHECKS} passwords a second (${SERVER_MS} ms of CPU each) and costs ${money(SERVER_COST)} a month. Rejected attempts and CAPTCHAs cost it nothing.`,
       "The checks look at the worst minute of the hour.",
     ],
