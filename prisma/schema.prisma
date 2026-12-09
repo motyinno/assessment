@@ -101,11 +101,15 @@ model User {
   hrmManagerId       Int? // raw manager id before resolution; exact source field decided by S03
   hrmSyncedAt        DateTime? // last time this row was refreshed from HRM; null = "not found in HRM"
   hrmDismissed       Boolean   @default(false) // employee.lifecycleStatus == DELETED (confirmed)
-  /// A human picked this person's manager, so the sync must leave `managerId` alone.
-  /// Same shape of rule as the grade policy in hrm/apply-user.ts: HRM owns the field
-  /// until somebody overrides it by hand, and then it stops owning it. Without this
-  /// a manual reassignment silently reverts on the next run (sync.ts, resolveManagers).
+  // Was: "a human picked this person's manager, so the sync leaves managerId alone".
+  // Deprecated: superseded by `hrmLockedFields` ("managerId"), which migration
+  // 20261209120000 backfilled from it. Nothing reads it any more; drop later.
   managerSetManually Boolean   @default(false)
+  /// Fields a human edited in the app, which the HRM sync (nightly and on sign-in)
+  /// must leave alone from then on. Values come from HRM_LOCKABLE_FIELDS in
+  /// lib/hrm/locks.ts ("name", "grade", "managerId", "role"). An admin can hand a
+  /// field back to HRM from the profile's edit dialog.
+  hrmLockedFields    String[]  @default([])
 
   // ---- "Position in the company" (HRM-owned, mirrors the HRM profile card) ----
   /// employee.managerialLevelId -> the `managerialLevel` dictionary, normalized to "M1".."M5".

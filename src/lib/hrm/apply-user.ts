@@ -12,14 +12,17 @@
  */
 import type { Grade } from "@/lib/grades";
 import type { MappedEmployee } from "@/lib/hrm/mapping";
+import { isHrmLocked } from "@/lib/hrm/locks";
 
-/** The only field of the existing local row this policy needs to see. */
+/** The fields of the existing local row this policy needs to see. */
 export interface ExistingUserForHrm {
   grade: string | null;
+  /** `User.hrmLockedFields` — fields a human edited, which HRM no longer writes (see locks.ts). */
+  hrmLockedFields?: readonly string[] | null;
 }
 
 interface UserWriteCommon {
-  name: string;
+  name?: string;
   jobTitle: string | null;
   hrmEmployeeId: number;
   hrmManagerId: number | null;
@@ -39,6 +42,7 @@ interface UserWriteCommon {
 }
 
 export interface UserCreateWrite extends UserWriteCommon {
+  name: string;
   email: string;
   grade: Grade | null;
 }
@@ -70,7 +74,7 @@ export function buildUserWrite(
   existing: ExistingUserForHrm | null,
   now: Date = new Date()
 ): UserWrite {
-  const common: UserWriteCommon = {
+  const common: UserWriteCommon & { name: string } = {
     name: mapped.name,
     jobTitle: mapped.jobTitle,
     hrmEmployeeId: mapped.hrmEmployeeId,
@@ -98,11 +102,14 @@ export function buildUserWrite(
   }
 
   const update: UserWriteCommon = { ...common };
-  if (isGradeEmpty(existing.grade)) {
+  // A name somebody corrected in the app stays (locks.ts).
+  if (isHrmLocked(existing.hrmLockedFields, "name")) delete update.name;
+  if (isGradeEmpty(existing.grade) && !isHrmLocked(existing.hrmLockedFields, "grade")) {
     update.grade = mapped.grade;
   }
-  // else: existing.grade is non-empty -> `grade` key stays absent from
-  // `update` entirely. This is the one rule the whole file exists to enforce.
+  // else: existing.grade is non-empty (or was cleared on purpose) -> `grade`
+  // key stays absent from `update` entirely. This is the one rule the whole
+  // file exists to enforce.
 
   return { update };
 }

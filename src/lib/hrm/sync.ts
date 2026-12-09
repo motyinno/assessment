@@ -25,7 +25,8 @@ import { fetchOrgUnits } from "@/lib/hrm/org-units";
 import { searchEmployees } from "@/lib/hrm/employees";
 import { mapEmployee, mapOrgUnit, resolveOrgUnitParents, type MappedEmployee } from "@/lib/hrm/mapping";
 import { buildUserWrite } from "@/lib/hrm/apply-user";
-import { withHrmSyncLock } from "@/lib/hrm/lock";
+import { isHrmLocked } from "@/lib/hrm/locks";
+import { Prisma } from "@prisma/client";
 import {
   checkDictionaries,
   checkEmployees,
@@ -68,7 +69,31 @@ interface SyncIssue {
   message: string;
 }
 
-const ORPHAN_RUN_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2h — plan/spec step 1
+// A full run takes minutes (~8 for 7.5k people). A RUNNING row older than this
+// was left behind by a process that died mid-run (a deploy, an OOM) and would
+// otherwise block every new run until it is reaped — see launch().
+const ORPHAN_RUN_MAX_AGE_MS = 45 * 60 * 1000;
+
+// Prisma's interactive-transaction defaults (5s to run, 2s to get a
+// connection) are far too tight for a chunk of `pageSize` people at ~6 queries
+// each. A slow chunk used to blow the 5s budget and fail the whole run with
+// "Transaction already closed".
+const CHUNK_TX_OPTIONS = { timeout: 120_000, maxWait: 30_000 } as const;
+
+/** Rows per write batch in the cross-reference passes — keeps each batch well under the pool and the tx timeout. */
+const WRITE_BATCH = 200;
+
+/** Runs `fn` over `items` in sequential slices of WRITE_BATCH. */
+async function inBatches<T>(items: T[], fn: (batch: T[]) => Promise<unknown>): Promise<void> {
+  for (let i = 0; i < items.length; i += WRITE_BATCH) {
+    await fn(items.slice(i, i + WRITE_BATCH));
+  }
+}
+
+/** Prisma's unique-constraint violation — here, the "one RUNNING run" index. */
+function isUniqueViolation(e: unknown): boolean {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+}
 
 function floatEnv(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -96,7 +121,7 @@ async function reapOrphanedRuns(): Promise<void> {
       data: {
         status: "FAILED",
         finishedAt: new Date(),
-        failureReason: "orphaned RUNNING run older than 2h, marked FAILED on next sync start",
+        failureReason: "orphaned RUNNING run older than 45 min, marked FAILED on next sync start",
       },
     });
     await notifyAdminsOfHrmSyncFailure(updated).catch((e) =>
@@ -269,10 +294,13 @@ async function writeUsersAndMemberships(
       for (const emp of chunk) {
         const existing = await tx.user.findFirst({
           where: { OR: [{ hrmEmployeeId: emp.hrmEmployeeId }, { email: emp.email }] },
-          select: { id: true, grade: true, isArchived: true },
+          select: { id: true, grade: true, isArchived: true, hrmLockedFields: true },
         });
 
-        const write = buildUserWrite(emp, existing ? { grade: existing.grade } : null);
+        const write = buildUserWrite(
+          emp,
+          existing ? { grade: existing.grade, hrmLockedFields: existing.hrmLockedFields } : null
+        );
         const grant = grants.get(emp.hrmEmployeeId);
 
         let userId: string;
@@ -344,7 +372,7 @@ async function writeUsersAndMemberships(
           });
         }
       }
-    });
+    }, CHUNK_TX_OPTIONS);
   }
 
   return { userIdByHrmEmployeeId, counters };
@@ -357,7 +385,7 @@ async function resolveDepartmentLinks(
   userIdByHrmEmployeeId: Map<number, string>
 ): Promise<SyncIssue[]> {
   const issues: SyncIssue[] = [];
-  const updates: Promise<unknown>[] = [];
+  const updates: Array<{ id: string; data: Prisma.DepartmentUncheckedUpdateInput }> = [];
 
   // `reportsToId` is polymorphic and cannot be read one unit at a time — see
   // resolveOrgUnitParents().
@@ -405,12 +433,14 @@ async function resolveDepartmentLinks(
       data.deputyUserId = userIdByHrmEmployeeId.get(unit.deputyId) ?? null;
     }
 
-    if (Object.keys(data).length > 0) {
-      updates.push(prisma.department.update({ where: { id: localId }, data }));
-    }
+    if (Object.keys(data).length > 0) updates.push({ id: localId, data });
   }
 
-  if (updates.length > 0) await Promise.all(updates);
+  // Batched, not one Promise.all over every unit: firing hundreds of updates at
+  // once queues them behind the connection pool and the tail ones time out.
+  await inBatches(updates, (batch) =>
+    prisma.$transaction(batch.map((u) => prisma.department.update({ where: { id: u.id }, data: u.data })))
+  );
   return issues;
 }
 
@@ -430,21 +460,24 @@ async function resolveManagers(
 ): Promise<{ managersResolved: number; issues: SyncIssue[] }> {
   const issues: SyncIssue[] = [];
   let managersResolved = 0;
-  const updates: Promise<unknown>[] = [];
 
-  // One query rather than a per-employee check: these are the rows this pass
-  // must not touch.
-  const manualRows = await prisma.user.findMany({
-    where: { managerSetManually: true },
-    select: { id: true },
+  // One query for the whole set: who is locked (a human picked the manager —
+  // these rows this pass must not touch) and what each row holds now, so only
+  // real changes are written.
+  const rows = await prisma.user.findMany({
+    where: { id: { in: [...userIdByHrmEmployeeId.values()] } },
+    select: { id: true, managerId: true, hrmLockedFields: true },
   });
-  const manual = new Set(manualRows.map((r) => r.id));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  // target manager id -> people to point at it
+  const changes = new Map<string, string[]>();
 
   for (const emp of mapped) {
     if (emp.hrmManagerId === null) continue;
     const userId = userIdByHrmEmployeeId.get(emp.hrmEmployeeId);
     if (!userId) continue; // this employee itself wasn't written (shouldn't happen, but not this pass's job to fix)
-    if (manual.has(userId)) continue;
+    const row = byId.get(userId);
+    if (isHrmLocked(row?.hrmLockedFields, "managerId")) continue;
 
     const managerLocalId = userIdByHrmEmployeeId.get(emp.hrmManagerId) ?? null;
     if (!managerLocalId) {
@@ -457,11 +490,25 @@ async function resolveManagers(
       });
       continue;
     }
-    updates.push(prisma.user.update({ where: { id: userId }, data: { managerId: managerLocalId } }));
     managersResolved++;
+    if (row?.managerId === managerLocalId) continue; // already correct
+    const bucket = changes.get(managerLocalId) ?? [];
+    bucket.push(userId);
+    changes.set(managerLocalId, bucket);
   }
 
-  if (updates.length > 0) await Promise.all(updates);
+  // One updateMany per manager, sequentially. This used to be one update per
+  // person (~7.5k) fired at once through Promise.all, on every run, changed or
+  // not — enough to exhaust the connection pool ("Timed out fetching a new
+  // connection") and fail the run while the app was also serving traffic.
+  for (const [managerId, userIds] of changes) {
+    for (let i = 0; i < userIds.length; i += WRITE_BATCH) {
+      await prisma.user.updateMany({
+        where: { id: { in: userIds.slice(i, i + WRITE_BATCH) } },
+        data: { managerId },
+      });
+    }
+  }
   return { managersResolved, issues };
 }
 
@@ -637,13 +684,25 @@ async function runHrmSyncBody(runId: string, args: RunHrmSyncArgs): Promise<RunH
     // before any write happens.
     const existingRoleRows = await prisma.user.findMany({
       where: { OR: [{ hrmEmployeeId: { in: [...seenHrmEmployeeIds] } }, { email: { in: mapped.map((e) => e.email) } }] },
-      select: { hrmEmployeeId: true, email: true, role: true },
+      select: { hrmEmployeeId: true, email: true, role: true, hrmLockedFields: true },
     });
     const existingRoleByHrmEmployeeId = new Map<number, Role>();
     const existingRoleByEmail = new Map<string, Role>();
+    const roleLockedEmails = new Set<string>();
     for (const row of existingRoleRows) {
       if (row.hrmEmployeeId !== null) existingRoleByHrmEmployeeId.set(row.hrmEmployeeId, row.role);
       existingRoleByEmail.set(row.email, row.role);
+      if (isHrmLocked(row.hrmLockedFields, "role")) roleLockedEmails.add(row.email);
+    }
+    // A role an admin set by hand is theirs, not HRM's (locks.ts). Matched by
+    // email so a not-yet-linked row counts too, same as the role lookup below.
+    const roleLockedHrmEmployeeIds = new Set(
+      mapped.filter((e) => roleLockedEmails.has(e.email)).map((e) => e.hrmEmployeeId)
+    );
+    for (const row of existingRoleRows) {
+      if (row.hrmEmployeeId !== null && isHrmLocked(row.hrmLockedFields, "role")) {
+        roleLockedHrmEmployeeIds.add(row.hrmEmployeeId);
+      }
     }
     // Mirror writeUsersAndMemberships's own match priority (hrmEmployeeId OR
     // email) so a not-yet-linked existing user's role is still the "current"
@@ -654,7 +713,7 @@ async function runHrmSyncBody(runId: string, args: RunHrmSyncArgs): Promise<RunH
       }
     }
 
-    const roleGrants = computeRoleGrants(mapped, existingRoleByHrmEmployeeId);
+    const roleGrants = computeRoleGrants(mapped, existingRoleByHrmEmployeeId, roleLockedHrmEmployeeIds);
     const newAdminCount = roleGrants.filter((g) => g.to === "ADMIN").length;
     const massAdminGrantGuard = checkMassAdminGrant({
       newAdminCount,
@@ -708,12 +767,19 @@ async function runHrmSyncBody(runId: string, args: RunHrmSyncArgs): Promise<RunH
     // admin scope and division resolution keyed off them) shift between runs
     // over identical data.
     const allDepts = await prisma.department.findMany({
-      select: { id: true, parentId: true, typeName: true, name: true },
+      select: { id: true, parentId: true, typeName: true, name: true, path: true, depth: true },
     });
     const paths = rebuildDepartmentPaths([...allDepts].sort(compareByOrgSeniority));
-    await prisma.$transaction(
-      [...paths.entries()].map(([id, info]) =>
-        prisma.department.update({ where: { id }, data: { path: info.path, depth: info.depth } })
+    const storedById = new Map(allDepts.map((d) => [d.id, d]));
+    const pathChanges = [...paths.entries()].filter(([id, info]) => {
+      const stored = storedById.get(id);
+      return !stored || stored.depth !== info.depth || stored.path !== info.path;
+    });
+    await inBatches(pathChanges, (batch) =>
+      prisma.$transaction(
+        batch.map(([id, info]) =>
+          prisma.department.update({ where: { id }, data: { path: info.path, depth: info.depth } })
+        )
       )
     );
 
@@ -790,6 +856,16 @@ async function runHrmSyncBody(runId: string, args: RunHrmSyncArgs): Promise<RunH
  * Create the `HrmSyncRun` row and hand back both its id and a promise for
  * the eventual result. `hrmSyncEnabled() === false` creates nothing — the
  * rollback flag must leave zero trace, not a row nobody will ever finish.
+ *
+ * Mutual exclusion is the RUNNING row itself: a partial unique index
+ * (`HrmSyncRun_single_running_key`) admits at most one, so a second trigger's
+ * insert fails and is recorded as SKIPPED_LOCKED. This replaced a Postgres
+ * session advisory lock, which does not work through Prisma's connection
+ * pool: the unlock ran on whichever pooled connection was free — usually not
+ * the one holding the lock — so it returned false, the lock stayed held for
+ * the life of the process, and every later run that happened to land on
+ * another connection was skipped. A crash mid-run leaves the row RUNNING;
+ * reapOrphanedRuns() closes it once it is older than ORPHAN_RUN_MAX_AGE_MS.
  */
 async function launch(
   args: RunHrmSyncArgs
@@ -798,25 +874,33 @@ async function launch(
 
   await reapOrphanedRuns();
 
-  const run = await prisma.hrmSyncRun.create({
-    data: { status: "RUNNING", trigger: args.trigger, dryRun: !!args.dryRun },
-    select: { id: true },
-  });
+  let runId: string;
+  try {
+    const run = await prisma.hrmSyncRun.create({
+      data: { status: "RUNNING", trigger: args.trigger, dryRun: !!args.dryRun },
+      select: { id: true },
+    });
+    runId = run.id;
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e;
+    const skipped = await prisma.hrmSyncRun.create({
+      data: {
+        status: "SKIPPED_LOCKED",
+        trigger: args.trigger,
+        dryRun: !!args.dryRun,
+        finishedAt: new Date(),
+        failureReason: "another sync is already running",
+      },
+      select: { id: true },
+    });
+    log.warn("hrm sync: skipped, another run is in progress", { runId: skipped.id, trigger: args.trigger });
+    return {
+      runId: skipped.id,
+      completion: Promise.resolve({ runId: skipped.id, status: "SKIPPED_LOCKED", skipped: true }),
+    };
+  }
 
-  const completion = withHrmSyncLock(() => runHrmSyncBody(run.id, args)).then(
-    async (lockResult): Promise<RunHrmSyncResult> => {
-      if (!lockResult.acquired) {
-        await prisma.hrmSyncRun.update({
-          where: { id: run.id },
-          data: { status: "SKIPPED_LOCKED", finishedAt: new Date() },
-        });
-        return { runId: run.id, status: "SKIPPED_LOCKED", skipped: true };
-      }
-      return lockResult.result;
-    }
-  );
-
-  return { runId: run.id, completion };
+  return { runId, completion: runHrmSyncBody(runId, args) };
 }
 
 /** Full await — used by tooling/tests that want the finished result, not just a runId. */

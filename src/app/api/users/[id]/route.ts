@@ -9,6 +9,7 @@ import { getAdminDivisionScope, getStaffDivisionScope, isUserInScope } from "@/l
 import { isValidGrade } from "@/lib/grades";
 import { ROLES, canManagePeople, isAdmin, isStaff } from "@/lib/roles";
 import { patchUserSchema } from "@/lib/schemas";
+import { nextHrmLockedFields, type HrmLockableField } from "@/lib/hrm/locks";
 import {
   badRequest,
   conflict,
@@ -32,6 +33,9 @@ const USER_DETAIL_SELECT = {
   isArchived: true,
   photoFileName: true,
   hrmEmployeeId: true,
+  // Fields an admin took over from HRM — the edit dialog marks them and
+  // offers to hand them back.
+  hrmLockedFields: true,
   // "Position in the company" card.
   professionalLevel: true,
   managerialLevel: true,
@@ -138,7 +142,15 @@ export async function PATCH(
 
   const current = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, role: true, managerId: true, hrmEmployeeId: true },
+    select: {
+      id: true,
+      name: true,
+      grade: true,
+      role: true,
+      managerId: true,
+      hrmEmployeeId: true,
+      hrmLockedFields: true,
+    },
   });
   if (!current) return notFound("User not found");
 
@@ -156,28 +168,29 @@ export async function PATCH(
 
   const parsed = await parseJsonBody(req, patchUserSchema);
   if (parsed.error) return parsed.error;
-  const { name, grade, project, projects, managerId, role } = parsed.data;
+  const { name, grade, project, projects, managerId, role, hrmUnlock } = parsed.data;
 
-  // `name` is the only field the sync genuinely owns and overwrites on every
-  // run (hrm/apply-user.ts's `buildUserWrite`), so it stays locked once HRM
-  // knows about this person.
-  //
-  // `project`/`projects` used to be locked with it, on the reasoning that the
-  // sync would overwrite them anyway. It doesn't: `buildUserWrite` never
-  // writes either field (its policy comment says so, and sync.ts doesn't
-  // mention `project` at all). The lock just made them uneditable for the
-  // 7470 of 7475 users HRM knows about, with nothing on the other side.
-  //
-  // `managerId` IS written by the sync, in `resolveManagers`, but a human
-  // override now sets `managerSetManually` below and that pass skips those
-  // rows — so the edit sticks instead of silently reverting.
-  if (current.hrmEmployeeId !== null && name !== undefined) {
-    return conflict("Managed by HRM: name can't be edited manually");
-  }
+  // Field policy against the HRM sync: every HRM-owned field a human changes
+  // here (name, grade, manager, role) is added to `hrmLockedFields`, and both
+  // the nightly sync and the sign-in refresh leave locked fields alone — see
+  // lib/hrm/locks.ts. Only a real change locks; re-saving the dialog with the
+  // same value doesn't. `project`/`projects` are never written by the sync.
+  const lock: HrmLockableField[] = [];
 
   const data: Record<string, unknown> = {};
 
-  if (name !== undefined) data.name = name.trim();
+  if (name !== undefined) {
+    const trimmed = name.trim();
+    if (trimmed !== current.name) {
+      // An HRM person's name is a correction to HRM's data, so it takes an
+      // admin or the person's manager — not a self-rename.
+      if (current.hrmEmployeeId !== null && !isAdminCaller && !isManagerOfTarget) {
+        return forbidden("Only administrators or the user's manager can rename a person synced from HRM");
+      }
+      data.name = trimmed;
+      lock.push("name");
+    }
+  }
   if (project !== undefined) {
     data.project = project && project.trim().length > 0 ? project.trim() : null;
   }
@@ -211,7 +224,7 @@ export async function PATCH(
     }
     // Either direction — assigning or clearing — is a human decision the sync
     // must stop overriding.
-    if (!unchanged) data.managerSetManually = true;
+    if (!unchanged) lock.push("managerId");
   }
 
   if (grade !== undefined) {
@@ -225,6 +238,8 @@ export async function PATCH(
     } else {
       return badRequest("Invalid grade");
     }
+    if (data.grade === (current.grade ?? null)) delete data.grade;
+    else lock.push("grade");
   }
 
   let demotingFromManager = false;
@@ -235,11 +250,26 @@ export async function PATCH(
     if (isSelf && role !== "ADMIN") {
       return conflict("Can't change your own role away from administrator");
     }
-    previousRole = current.role;
-    data.role = role as UserRole;
-    if (!canManagePeople(role) && canManagePeople(current.role)) {
-      demotingFromManager = true;
+    // The edit dialog always sends the role; only a real change is written,
+    // audited and locked against the sync's auto-grant.
+    if (role !== current.role) {
+      previousRole = current.role;
+      data.role = role as UserRole;
+      lock.push("role");
+      if (!canManagePeople(role) && canManagePeople(current.role)) {
+        demotingFromManager = true;
+      }
     }
+  }
+
+  if (hrmUnlock !== undefined && hrmUnlock.length > 0 && !isAdminCaller) {
+    return forbidden("Only administrators can hand fields back to HRM");
+  }
+  if (lock.length > 0 || (hrmUnlock?.length ?? 0) > 0) {
+    data.hrmLockedFields = nextHrmLockedFields(current.hrmLockedFields, {
+      add: lock,
+      remove: hrmUnlock ?? [],
+    });
   }
 
   // A role change is audited (source: MANUAL) alongside the update, in the

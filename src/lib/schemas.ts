@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HRM_LOCKABLE_FIELDS } from "@/lib/hrm/locks";
 import { GRADE_VALUES } from "@/lib/grades";
 import { ROLES } from "@/lib/roles";
 import { normalizeCertCode } from "@/lib/certificates";
@@ -27,6 +28,8 @@ export const patchUserSchema = z.object({
   projects: z.array(z.string()).optional(),
   managerId: z.string().nullable().optional(),
   role: roleEnum.optional(),
+  /** Admin only: hand these fields back to HRM (drop them from `hrmLockedFields`). */
+  hrmUnlock: z.array(z.enum(HRM_LOCKABLE_FIELDS)).optional(),
 });
 
 // ---- Certificates ----
