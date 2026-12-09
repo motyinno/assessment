@@ -32,7 +32,7 @@ const CDNS: Record<string, { label: string; share: number; cost: number; detail:
 
 const LATENCY_LIMIT_MS = 250;
 const ORDER_WAIT_LIMIT_MIN = 10;
-const BUDGET = 600;
+const BUDGET = 700;
 const LATENCY_CHART_CAP = 2000;
 const WAIT_CHART_CAP = 60;
 
@@ -84,8 +84,8 @@ export const day10Build: BuildDef = {
       id: "min",
       kind: "count",
       label: "Minimum servers",
-      detail: `always on · ${money(SERVER_COST)}/mo each`,
-      min: 1,
+      detail: `always on, one per zone at least · ${money(SERVER_COST)}/mo each`,
+      min: 3,
       max: 20,
       default: 3,
     },
@@ -237,7 +237,7 @@ export const day10Build: BuildDef = {
       `Requests: ${BASE_RPS.toLocaleString("en-US")} a second before midnight, up to ${PEAK_RPS.toLocaleString("en-US")} within ${SALE.rise} minutes of 00:00, held for ${SALE.hold} minutes, then easing off over ${SALE.fall}.`,
       `Orders: ${BASE_ORDERS} a second, rushing to ${PEAK_ORDERS.toLocaleString("en-US")} a second for the first ${RUSH.hold} minutes after midnight, back to normal ${RUSH.fall} minutes later. The database writes ${DB_ORDERS.toLocaleString("en-US")} orders a second.`,
       `The CDN answers 40% of requests with images and scripts (${money(CDNS.static.cost)}/mo), or 85% with catalog and product page shells too (${money(CDNS.pages.cost)}/mo). Prices are never cached: each page fetches them from a small price API on the web servers, and those calls are part of the 15% that reach you — so the sale prices are right from 00:00 and the hit rate doesn't dip.`,
-      `A web server handles ${SERVER_RPS} requests a second at ${SERVER_MS} ms when not too busy; response time stays close to that until about 70% busy, then climbs (about 3× at 80%, 8× at 90%), and requests beyond capacity are dropped. Each always-on server costs ${money(SERVER_COST)} a month.`,
+      `A web server handles ${SERVER_RPS} requests a second at ${SERVER_MS} ms when not too busy; response time stays close to that until about 70% busy, then climbs (about 3× at 80%, 8× at 90%), and requests beyond capacity are dropped. Each always-on server costs ${money(SERVER_COST)} a month; servers are spread evenly over three availability zones, so the minimum is 3 (one per zone).`,
       `Every minute the autoscaler looks at last minute's load and asks for enough servers to sit at the target. New servers boot in ${COLD_BOOT_MIN} minutes, or ${WARM_BOOT_MIN} from a warm pool (${money(WARM_POOL_COST)}/mo). It never drops below the minimum or goes above ${MAX_SERVERS}.`,
       `A scheduled action at 23:50 asks for ${Object.values(SCHEDULES).join(", ")} servers (your pick), booting in ${COLD_BOOT_MIN} minutes, and holds that floor until 00:30; the autoscaler can still add more. One night a year costs next to nothing.`,
       `Orders written during the request fail when the database is full. Through a queue (${money(QUEUE_COST)}/mo) checkout still reserves stock synchronously in a fast per-product counter (so nothing is oversold), tells the shopper \"order received, confirming\", and the order is written and charged in order — a payment that fails later gets a follow-up email.`,

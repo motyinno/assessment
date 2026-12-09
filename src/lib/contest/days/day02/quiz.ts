@@ -74,7 +74,7 @@ export const day02Quiz: Question[] = [
       {
         id: "c",
         text: "7 random base-62 characters, retried on the rare collision",
-        why: "62⁷ is about 3.5 trillion codes, so with 100M links a clash is roughly 1 in 35,000 and a unique index catches it. Codes are short and not guessable.",
+        why: "62⁷ is about 3.5 trillion codes, so with 100M links a clash is roughly 1 in 35,000 and a unique index catches it. Codes are short and hard to guess one at a time, though about 1 random guess in 35,000 still hits a real link, so lookups need rate limiting too (day 3).",
       },
       {
         id: "d",
@@ -84,7 +84,7 @@ export const day02Quiz: Question[] = [
     ],
     correct: "c",
     explanation:
-      "Short, unguessable and cheap to check: random codes with a unique constraint are the usual choice. A counter is fine when the links are public and you want the shortest codes possible.",
+      "Short, hard to guess and cheap to check: random codes with a unique constraint are the usual choice. A counter is fine when the links are public and you want the shortest codes possible.",
   },
   {
     id: "terms",

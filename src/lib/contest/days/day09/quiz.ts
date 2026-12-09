@@ -84,7 +84,7 @@ export const day09Quiz: Question[] = [
     ],
     correct: "b",
     explanation:
-      "Leaderboards are what sorted sets were made for. Keep Postgres as the record of prizes and let Redis serve the hot, ordered view.",
+      "Leaderboards are what sorted sets were made for. Let Redis take the hot updates and serve the ordered view, and snapshot scores into Postgres in batches (say once a minute) so Postgres stays the record prizes are paid on.",
   },
   {
     id: "ties",
@@ -114,7 +114,7 @@ export const day09Quiz: Question[] = [
     ],
     correct: "c",
     explanation:
-      "Equal scores fall back to lexicographic order of the member. When ties matter for prizes, make the score itself carry the tie-breaker.",
+      "Equal scores fall back to lexicographic order of the member. When ties matter for prizes, make the score itself carry the tie-breaker — the batch snapshot into Postgres then keeps the same order.",
   },
   {
     id: "commands",

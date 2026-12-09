@@ -241,7 +241,7 @@ export const day08Build: BuildDef = {
       `Healthy recommendations answer in ${RECS_HEALTHY[0].ms} ms for ${RECS_HEALTHY[0].share * 100}% of calls and ${RECS_HEALTHY[1].ms} ms for ${RECS_HEALTHY[1].share * 100}%; the other ${RECS_HEALTHY[2].share * 100}% stall for ${RECS_HEALTHY[2].ms / 1000} s on a GC pause.`,
       `From 9:20 to 9:45 every recommendations call hangs: the connection stays open and no answer or error ever comes back.`,
       `A timeout ends the wait and counts as a failed call. With no timeout nothing ever fails: the page holds its thread until the server's own request timeout kills the handler at ${HANG_MS / 1000} s, which frees the thread but is not an error from recommendations, so the breaker sees none.`,
-      `The circuit breaker opens within a second once most calls fail and then skips recommendations. Every ${PROBE_S} s it lets one trial call through and closes when that call succeeds.`,
+      `The circuit breaker opens within a second once most calls fail and then skips recommendations (the sub-second pile-up before it trips is ignored). Every ${PROBE_S} s it lets one trial call through and closes when that call succeeds.`,
       `A skipped or failed call shows cached bestsellers if you have the fallback (${FALLBACK_MS} ms, ${money(CACHE_COST)} a month), or no block at all.`,
       `A server has ${THREADS} threads and costs ${money(SERVER_COST)} a month. Threads in use = pages a second × seconds each page holds a thread, averaged over each minute. Pages beyond the pool fail.`,
     ],

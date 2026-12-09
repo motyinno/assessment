@@ -215,11 +215,11 @@ export const day09Build: BuildDef = {
   spec: {
     know: [
       `Catches come in at ${BASE_RPS.toLocaleString("en-US")} a second before noon, climb to ${PEAK_RPS.toLocaleString("en-US")} a second within ${SPIKE.rise} minutes of the opening, hold for ${SPIKE.hold} minutes and ease off over ${SPIKE.fall}.`,
-      "Every catch adds one to the team total and one to the player's score. The total lives in Postgres.",
+      "Every catch adds one to the team total and one to the player's score. Postgres is the record prizes are paid on.",
       `An UPDATE holds its row lock for ${ROW_LOCK_MS} ms, so one row takes at most ${ROW_RPS} updates a second. Waits grow like a queue as it fills up.`,
       `A sharded counter sends each catch to one of N rows at random. A buffer adds catches up in memory on each of the ${APP_SERVERS} app servers and writes one sum per flush.`,
       `The standard database takes ${DBS.standard.writes.toLocaleString("en-US")} writes a second (${money(DBS.standard.cost)}/mo), the large one ${DBS.large.writes.toLocaleString("en-US")} (${money(DBS.large.cost)}/mo).`,
-      `With a scores table every catch is also an UPDATE of the player's row. A Redis sorted set (${money(REDIS_COST)}/mo) takes the scores off Postgres and writes its log to disk every ${REDIS_FSYNC_S} s, so a crash can lose about 1–${REDIS_LOSS_S} s of scores.`,
+      `With a scores table every catch is also an UPDATE of the player's row. A Redis sorted set (${money(REDIS_COST)}/mo) takes the per-catch score updates off Postgres; scores are copied from Redis into Postgres in one batch a minute (too few writes to matter), so Postgres stays the record. Redis writes its log to disk every ${REDIS_FSYNC_S} s, so a crash can lose about 1–${REDIS_LOSS_S} s of scores.`,
       "Writes that don't fit wait in line in the app servers' memory; the total is behind by that line plus, for a buffer, one flush interval. A crash loses whatever was still in memory: the waiting line and the unflushed buffer.",
     ],
     pass: [
