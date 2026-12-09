@@ -37,6 +37,18 @@ const superAdmin = (u: NavUser) => u.role === "ADMIN" && Boolean(u.isSuperAdmin)
 export const NAV_SECTIONS: NavSection[] = [
   { id: "dashboard", label: "Dashboard", icon: "home", group: "main", tabs: [{ href: "/dashboard", label: "Dashboard" }] },
   { id: "climb", label: "My Climb", icon: "mountain", group: "main", tabs: [{ href: "/climb", label: "My Climb" }] },
+  // Advent of System Design: a daily quiz + build contest (lib/contest).
+  {
+    id: "contest",
+    label: "Advent",
+    icon: "tree",
+    group: "main",
+    tabs: [
+      { href: "/contest", label: "Calendar" },
+      { href: "/contest/tree", label: "My tree" },
+      { href: "/contest/colleagues", label: "Colleagues" },
+    ],
+  },
   {
     id: "assessments",
     label: "Assessments",
@@ -96,6 +108,8 @@ export const NAV_SECTIONS: NavSection[] = [
     tabs: [
       { href: "/admin/activity", label: "Activity", visible: (u) => superAdmin(u) || Boolean(u.canViewActivity) },
       { href: "/admin/hrm-sync", label: "HRM sync", visible: superAdmin },
+      // Advent contest standings and every tree (lib/contest/tree-server.ts).
+      { href: "/admin/contest", label: "Advent", visible: superAdmin },
     ],
   },
 ];

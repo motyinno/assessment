@@ -133,6 +133,14 @@ function NavIcon({ name, className }: { name: string; className?: string }) {
         <path d="M12 5 V2 L15.5 3 L12 4" />
       </svg>
     ),
+    // Fir tree with a star — the Advent contest.
+    tree: (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3.5 L12.6 4.8 L14 5 L13 6 L13.2 7.4 L12 6.7 L10.8 7.4 L11 6 L10 5 L11.4 4.8 Z" />
+        <path d="M12 8 L7 14 H9.5 L5.5 19 H18.5 L14.5 14 H17 Z" />
+        <path d="M12 19 V21.5" />
+      </svg>
+    ),
     shield: (
       <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
