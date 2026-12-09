@@ -138,6 +138,11 @@ model User {
   certificates         Certificate[]
   roadmapProgress      RoadmapProgress[]
   pdpSelfChecks        PdpSelfCheck[]
+  contestAnswers       ContestQuizAnswer[]
+  contestBuilds        ContestBuildResult[]
+  contestOrnaments     ContestOrnament[]
+  contestGiftsSent     ContestGift[]               @relation("contestGiftsSent")
+  contestGiftsReceived ContestGift[]               @relation("contestGiftsReceived")
   activityEvents       ActivityEvent[]
   interviewPreps       InterviewPrep[]
   departments          UserDepartment[]
@@ -874,4 +879,85 @@ model ActivityEvent {
 
   @@index([createdAt])
   @@index([userId, createdAt])
+}
+
+/// Advent contest (lib/contest): one row per quiz question a user answered.
+/// The first answer is final — it is what earns (or misses) the star.
+model ContestQuizAnswer {
+  id         String   @id @default(cuid())
+  contest    String
+  day        Int
+  userId     String
+  questionId String
+  /// QuizAnswer (lib/contest/types).
+  answer     Json
+  correct    Boolean
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contest, day, questionId])
+  @@index([contest, day])
+}
+
+/// Advent contest: a user's build attempts on one day. Replays are unlimited;
+/// `passedAt` is set once, by the first run that passes every check.
+model ContestBuildResult {
+  id            String    @id @default(cuid())
+  contest       String
+  day           Int
+  userId        String
+  runs          Int       @default(0)
+  /// BuildChoices of the latest run.
+  lastChoices   Json?
+  passedAt      DateTime?
+  /// BuildChoices of the first passing run.
+  passedChoices Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contest, day])
+  @@index([contest, day])
+}
+
+/// Advent contest: an ornament bought for the user's tree. `cost`/`currency`
+/// are what was paid (0 for a free starter), so balances survive price
+/// changes. x/y are 0–1 fractions of the scene; moving is free.
+/// A present a colleague leaves under someone's tree, signed with their name.
+/// One per sender and tree; the sender can rewrite or take it back.
+model ContestGift {
+  id         String   @id @default(cuid())
+  contest    String
+  fromUserId String
+  toUserId   String
+  message    String
+  color      String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  from User @relation("contestGiftsSent", fields: [fromUserId], references: [id], onDelete: Cascade)
+  to   User @relation("contestGiftsReceived", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, toUserId, contest])
+  @@index([toUserId, contest])
+}
+
+model ContestOrnament {
+  id        String   @id @default(cuid())
+  contest   String
+  userId    String
+  kind      String
+  color     String?
+  x         Float
+  y         Float
+  cost      Int
+  currency  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, contest])
 }

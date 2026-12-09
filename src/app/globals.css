@@ -316,3 +316,36 @@ html.theme-transition *::after {
     transition: none !important;
   }
 }
+
+/* Advent contest: a wrong answer's progress segment. */
+.contest-hatch {
+  background-image: repeating-linear-gradient(-45deg, var(--color-orange-500) 0 2px, transparent 2px 5px);
+}
+
+/* Advent tree: lights twinkle, snow falls, the cursor blinks. Still for reduced motion. */
+@keyframes contest-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.contest-twinkle { animation: contest-twinkle 1.6s ease-in-out infinite; }
+@keyframes contest-snow {
+  from { transform: translate(0, 0); }
+  to { transform: translate(var(--drift, 0px), 520px); }
+}
+.contest-snow > * { animation: contest-snow linear infinite; }
+@keyframes contest-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.contest-blink { animation: contest-blink 1.1s step-end infinite; }
+@keyframes contest-fly {
+  from { transform: translate(-260px, 0); }
+  50% { transform: translate(150px, -14px); }
+  to { transform: translate(580px, 0); }
+}
+.contest-fly { animation: contest-fly 32s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .contest-twinkle, .contest-blink, .contest-snow > *, .contest-fly { animation: none; }
+  .contest-fly { transform: translate(20px, 0); }
+  .contest-snow > * { transform: translateY(var(--rest, 200px)); }
+}

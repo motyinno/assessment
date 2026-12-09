@@ -1,0 +1,229 @@
+import type { BuildChoices, BuildDef, SimPoint } from "../../types";
+import { money, pool, pulse, round, timeline } from "../../sim";
+
+// Every number here is restated in `spec.know` — keep them in sync.
+const MINUTES = 60;
+const SALE = { start: 10, rise: 3, hold: 25, fall: 10 };
+
+const BASE_READS = 1500;
+const PEAK_READS = 4000;
+const BASE_WRITES = 100;
+const PEAK_WRITES = 300;
+
+/** The primary's capacity, in units: a read costs 1, a write costs WRITE_UNITS. */
+const PRIMARY_UNITS = 3000;
+const WRITE_UNITS = 4;
+const PRIMARY_COST = 400;
+
+const REPLICA_READS = 1500;
+const REPLICA_COST = 250;
+const QUERY_MS = 4;
+
+/** Replication lag in seconds: a fixed part plus a part that grows with the write rate. */
+const LAG_BASE_S = 0.4;
+const LAG_PER_WRITE_S = 0.012;
+
+/** After ordering, a customer opens their orders right away, then about every 10 seconds. */
+const READ_EVERY_S = 10;
+
+const PAGE_QUERIES = 8;
+const APP_MS = 20;
+
+const PAGE_LIMIT_MS = 100;
+const BUSY_LIMIT = 0.7;
+const BUDGET = 1500;
+
+const PIN = {
+  "0": { seconds: 0, label: "Never" },
+  "2": { seconds: 2, label: "For 2 seconds" },
+  "5": { seconds: 5, label: "For 5 seconds" },
+  "15": { seconds: 15, label: "For 15 seconds" },
+  "60": { seconds: 60, label: "For a minute" },
+  all: { seconds: Infinity, label: "Always" },
+} as const;
+type PinId = keyof typeof PIN;
+
+const isPin = (v: unknown): v is PinId => typeof v === "string" && v in PIN;
+
+function read(c: BuildChoices) {
+  const replicas = Math.max(0, Math.round(Number(c.replicas) || 0));
+  const pin: PinId = isPin(c.pin) ? c.pin : "0";
+  return { replicas, pin, pinS: PIN[pin].seconds };
+}
+
+const lagAt = (writes: number) => LAG_BASE_S + LAG_PER_WRITE_S * writes;
+
+function monthlyCost(c: BuildChoices): number {
+  return PRIMARY_COST + read(c).replicas * REPLICA_COST;
+}
+
+export const day04Build: BuildDef = {
+  title: "Show every order",
+  story:
+    "At 9:10 the holiday sale opens: page reads climb from 1,500 to 4,000 a second and orders triple. The primary database can't serve it all, and replicas run a few seconds behind. Spread the reads, keep pages fast, and make sure nobody opens their orders and finds the new one missing.",
+  startClock: "9:00",
+  event: { t: SALE.start, label: "Sale opens" },
+  budget: BUDGET,
+  knobs: [
+    {
+      id: "replicas",
+      kind: "count",
+      label: "Read replicas",
+      detail: `${REPLICA_READS.toLocaleString("en-US")} reads/s each · ${money(REPLICA_COST)}/mo`,
+      min: 0,
+      max: 8,
+      default: 0,
+    },
+    {
+      id: "pin",
+      kind: "choice",
+      label: "After a customer writes, send their reads to the primary",
+      default: "0",
+      options: (Object.keys(PIN) as PinId[]).map((id) => ({
+        id,
+        label: PIN[id].label,
+        detail:
+          id === "0"
+            ? "every read may go to a replica"
+            : id === "all"
+              ? "replicas get nothing"
+              : `that customer only, for ${PIN[id].seconds} s after their last write`,
+      })),
+    },
+  ],
+  series: [
+    { id: "page", label: "Page time", unit: "ms", threshold: PAGE_LIMIT_MS, max: 250 },
+    { id: "primary", label: "Primary busy", unit: "%", threshold: BUSY_LIMIT * 100, max: 100 },
+    { id: "lag", label: "Replica lag", unit: "s", max: 6 },
+    { id: "missing", label: "New orders that look missing", unit: "/s", max: 350 },
+  ],
+  diagram(c) {
+    const r = read(c);
+    const route =
+      r.replicas === 0 || r.pin === "all"
+        ? "all reads → primary"
+        : r.pin === "0"
+          ? "reads → replicas"
+          : `own reads → primary for ${r.pinS} s`;
+    const nodes = [
+      { title: "Customers", subtitle: "order, then check", shape: "pill" as const, edge: "HTTP" },
+      { title: "App servers", subtitle: route, edge: "writes" },
+      { title: "Primary", subtitle: "every write", shape: "db" as const, edge: r.replicas ? "replicates" : undefined },
+    ];
+    if (r.replicas) nodes.push({ title: "Replicas", subtitle: `${r.replicas} × ${REPLICA_READS.toLocaleString("en-US")} reads/s`, shape: "db" as const, edge: undefined });
+    return nodes;
+  },
+  monthlyCost,
+  simulate(c) {
+    const r = read(c);
+    const points: SimPoint[] = [];
+    let maxPage = 0;
+    let maxBusy = 0;
+    let maxLag = 0;
+    let missingTotal = 0;
+    let dropped = 0;
+
+    for (const t of timeline(MINUTES)) {
+      const k = pulse(t, SALE.start, SALE.rise, SALE.hold, SALE.fall);
+      const reads = BASE_READS + (PEAK_READS - BASE_READS) * k;
+      const writes = BASE_WRITES + (PEAK_WRITES - BASE_WRITES) * k;
+      const lag = lagAt(writes);
+
+      // Reads that follow the customer's own write and fall inside the pin window.
+      const pinned =
+        r.replicas === 0 || r.pinS === Infinity ? reads : r.pinS === 0 ? 0 : Math.min(reads, writes * (1 + r.pinS / READ_EVERY_S));
+      const replicaReads = reads - pinned;
+
+      const primary = pool(pinned + writes * WRITE_UNITS, PRIMARY_UNITS, 1, QUERY_MS);
+      const replicas = r.replicas ? pool(replicaReads, REPLICA_READS, r.replicas, QUERY_MS) : null;
+      dropped += primary.dropped + (replicas?.dropped ?? 0);
+
+      const ms = (p: { latencyMs: number }) => (Number.isFinite(p.latencyMs) ? p.latencyMs : 1000);
+      const queryMs = reads ? (pinned * ms(primary) + replicaReads * (replicas ? ms(replicas) : 0)) / reads : 0;
+      const page = APP_MS + PAGE_QUERIES * queryMs;
+      const missing = r.replicas && r.pinS < lag ? writes : 0;
+
+      maxPage = Math.max(maxPage, page);
+      maxBusy = Math.max(maxBusy, primary.busy);
+      if (r.replicas && r.pin !== "all") maxLag = Math.max(maxLag, lag);
+      missingTotal += missing;
+      points.push({
+        t,
+        values: {
+          page: round(page),
+          primary: round(primary.busy * 100, 1),
+          lag: r.replicas ? round(lag, 1) : 0,
+          missing: round(missing),
+        },
+      });
+    }
+
+    const cost = monthlyCost(c);
+    const checks = [
+      {
+        id: "missing",
+        label: "Customers always see the order they just placed",
+        pass: missingTotal === 0,
+        detail: !r.replicas || r.pin === "all"
+          ? "every read goes to the primary"
+          : `replicas lag up to ${round(maxLag, 1)} s; ${r.pinS ? `own reads stay on the primary for ${r.pinS} s` : "own reads go straight to a replica"}`,
+      },
+      {
+        id: "primary",
+        label: `The primary stays under ${BUSY_LIMIT * 100}% busy`,
+        pass: maxBusy < BUSY_LIMIT,
+        detail: `peak ${round(maxBusy * 100)}%`,
+      },
+      {
+        id: "page",
+        label: `Pages load within ${PAGE_LIMIT_MS} ms`,
+        pass: maxPage <= PAGE_LIMIT_MS && dropped === 0,
+        detail: dropped > 0 ? "some queries were turned away" : `worst minute ${round(maxPage)} ms`,
+      },
+      {
+        id: "budget",
+        label: `Stays within ${money(BUDGET)} a month`,
+        pass: cost <= BUDGET,
+        detail: `${money(cost)} a month`,
+      },
+    ];
+    return { points, checks, monthlyCost: cost, passed: checks.every((x) => x.pass) };
+  },
+  hints: {
+    missing:
+      "A replica shows a write only after the lag. Watch the lag chart: it grows with the write rate. Reads that follow a customer's own write need to wait out the worst lag, not the usual one.",
+    primary:
+      "Writes cost the primary four times what a read does. Every read you keep on the primary eats room the writes need: keep only the ones that must see fresh data.",
+    page: "A page makes eight queries, and each one slows down as its database gets busy. Give the replicas some headroom.",
+    budget: "Replicas cost money. Find how many the peak actually needs once only the right reads stay on the primary.",
+  },
+  spec: {
+    know: [
+      `Pages read ${BASE_READS.toLocaleString("en-US")} times a second and customers place ${BASE_WRITES} orders a second. From 9:10 both climb over ${SALE.rise} minutes to ${PEAK_READS.toLocaleString("en-US")} reads and ${PEAK_WRITES} orders, hold ${SALE.hold} minutes, then ease off over ${SALE.fall}.`,
+      `The primary takes every write. It has ${PRIMARY_UNITS.toLocaleString("en-US")} units a second: a read costs 1, a write ${WRITE_UNITS}. It costs ${money(PRIMARY_COST)} a month.`,
+      `A read replica serves ${REPLICA_READS.toLocaleString("en-US")} reads a second and costs ${money(REPLICA_COST)} a month. Every query takes ${QUERY_MS} ms on an idle database, twice that at half busy, and climbs steeply near full.`,
+      `Replicas run behind: lag is ${LAG_BASE_S} s plus ${LAG_PER_WRITE_S * 1000} ms for every order a second, so ${round(lagAt(BASE_WRITES), 1)} s normally and ${round(lagAt(PEAK_WRITES), 1)} s at the peak.`,
+      `After ordering, a customer opens their orders right away and then about every ${READ_EVERY_S} seconds. Reads in the window after their write go to the primary: 1 plus one per ${READ_EVERY_S} s of window, per order.`,
+      `A page makes ${PAGE_QUERIES} queries one after another, plus ${APP_MS} ms in the app.`,
+      "With no replicas, every read goes to the primary.",
+    ],
+    pass: [
+      "Customers always see the order they just placed",
+      `The primary stays under ${BUSY_LIMIT * 100}% busy`,
+      `Pages load within ${PAGE_LIMIT_MS} ms`,
+      `Stays within ${money(BUDGET)} a month`,
+    ],
+    links: [
+      {
+        title: "Designing Data-Intensive Applications, ch. 5: Replication",
+        url: "https://dataintensive.net/",
+        note: "Replication lag, read-your-writes and monotonic reads, explained with diagrams.",
+      },
+      {
+        title: "PostgreSQL: hot standby",
+        url: "https://www.postgresql.org/docs/current/hot-standby.html",
+        note: "How read replicas work in practice, and what lag looks like.",
+      },
+    ],
+  },
+};

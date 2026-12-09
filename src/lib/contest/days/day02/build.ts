@@ -1,0 +1,222 @@
+import type { BuildChoices, BuildDef, SimPoint } from "../../types";
+import { money, pool, pulse, round, timeline } from "../../sim";
+
+// Every number here is restated in `spec.know` — keep them in sync.
+const BASE_RPS = 600;
+const PEAK_RPS = 6000;
+const SPIKE = { start: 10, rise: 3, hold: 20, fall: 15 };
+const MINUTES = 60;
+/** Share of the extra traffic that goes to the influencer's one link. */
+const HOT_SHARE = 0.3;
+
+const API_MS = 2;
+
+const DB_COST = 200;
+const DB_RPS = 1000;
+const DB_MS = 6;
+
+const SHARED_GB_COST = 50;
+const SHARED_MS = 1;
+const LOCAL_HIT = 0.3;
+
+const TTL = {
+  "10s": { seconds: 10, keep: 0.75, label: "10 seconds" },
+  "60s": { seconds: 60, keep: 0.92, label: "1 minute" },
+  "1h": { seconds: 3600, keep: 1, label: "1 hour" },
+} as const;
+type TtlId = keyof typeof TTL;
+
+const LATENCY_LIMIT_MS = 15;
+const BUSY_LIMIT = 0.7;
+const FRESH_LIMIT_S = 60;
+const BUDGET = 600;
+
+const redirectsAt = (t: number) => BASE_RPS + (PEAK_RPS - BASE_RPS) * pulse(t, SPIKE.start, SPIKE.rise, SPIKE.hold, SPIKE.fall);
+
+/** Share of ordinary (not the viral) link lookups a shared cache of `gb` answers, before TTL. */
+export const sharedHit = (gb: number) => Math.min(0.97, 0.5 + 0.12 * Math.log2(gb));
+
+function read(c: BuildChoices) {
+  const cache = c.cache === "local" || c.cache === "shared" ? c.cache : "none";
+  const ttl: TtlId = c.ttl === "10s" || c.ttl === "60s" ? c.ttl : "1h";
+  const gb = cache === "shared" ? Math.max(1, Math.round(Number(c.gb) || 1)) : 0;
+  const db = Math.max(1, Math.round(Number(c.db) || 1));
+  return { cache, ttl, gb, db };
+}
+
+function tailHit(c: ReturnType<typeof read>) {
+  if (c.cache === "none") return 0;
+  const base = c.cache === "shared" ? sharedHit(c.gb) : LOCAL_HIT;
+  return base * TTL[c.ttl].keep;
+}
+
+function monthlyCost(c: BuildChoices): number {
+  const r = read(c);
+  return r.db * DB_COST + r.gb * SHARED_GB_COST;
+}
+
+export const day02Build: BuildDef = {
+  title: "Survive the viral wishlist",
+  story:
+    "At 9:10 an influencer shares her Sleighbell wishlist and redirects jump tenfold, almost a third of the extra traffic on one link. Keep redirects quick, keep the database calm, make edited links work within a minute, and stay on budget.",
+  startClock: "9:00",
+  event: { t: SPIKE.start, label: "Wishlist shared" },
+  budget: BUDGET,
+  knobs: [
+    {
+      id: "cache",
+      kind: "choice",
+      label: "Link lookups are cached",
+      default: "none",
+      options: [
+        { id: "none", label: "Not at all", detail: "every redirect reads the database" },
+        { id: "local", label: "In each API server's memory", detail: "free, 1 GB per server, can't be cleared from outside" },
+        { id: "shared", label: "In a shared cache", detail: `one cache for all servers · ${money(SHARED_GB_COST)}/GB a month` },
+      ],
+    },
+    {
+      id: "gb",
+      kind: "count",
+      label: "Shared cache size, GB",
+      detail: `${money(SHARED_GB_COST)}/mo per GB`,
+      min: 1,
+      max: 32,
+      default: 1,
+      visible: (c) => c.cache === "shared",
+    },
+    {
+      id: "ttl",
+      kind: "choice",
+      label: "Cached links expire after",
+      default: "1h",
+      options: (Object.keys(TTL) as TtlId[]).map((id) => ({
+        id,
+        label: TTL[id].label,
+        detail: id === "10s" ? "fresh, but misses often" : id === "60s" ? "a minute old at most" : "hits the most",
+      })),
+    },
+    {
+      id: "db",
+      kind: "count",
+      label: "Database read servers",
+      detail: `${DB_RPS.toLocaleString("en-US")} lookups/s each · ${money(DB_COST)}/mo`,
+      min: 1,
+      max: 10,
+      default: 3,
+    },
+  ],
+  series: [
+    { id: "latency", label: "Redirect time", unit: "ms", threshold: LATENCY_LIMIT_MS, max: 40 },
+    { id: "hit", label: "Cache hit rate", unit: "%", max: 100 },
+    { id: "busy", label: "Database busy", unit: "%", threshold: BUSY_LIMIT * 100, max: 100 },
+  ],
+  diagram(c) {
+    const r = read(c);
+    const head = [
+      { title: "Shoppers", subtitle: "open sleigh.link/…", shape: "pill" as const, edge: "GET" },
+      { title: "API servers", subtitle: r.cache === "local" ? `cache in memory · ${TTL[r.ttl].label}` : "redirect", edge: r.cache === "shared" ? "lookup" : "miss" },
+    ];
+    const db = { title: "Database", subtitle: `${r.db} read server${r.db === 1 ? "" : "s"}`, shape: "db" as const };
+    if (r.cache === "shared") return [...head, { title: "Shared cache", subtitle: `${r.gb} GB · ${TTL[r.ttl].label}`, edge: "miss" }, db];
+    return [...head, db];
+  },
+  monthlyCost,
+  simulate(c) {
+    const r = read(c);
+    const hit = tailHit(r);
+    const cacheMs = r.cache === "shared" ? SHARED_MS : 0;
+    const points: SimPoint[] = [];
+    let maxLatency = 0;
+    let maxBusy = 0;
+    let dropped = 0;
+    let total = 0;
+
+    for (const t of timeline(MINUTES)) {
+      const load = redirectsAt(t);
+      const hot = (load - BASE_RPS) * HOT_SHARE;
+      const tail = load - hot;
+      // The viral link is one key: any cache keeps it.
+      const misses = tail * (1 - hit) + (r.cache === "none" ? hot : 0);
+      const p = pool(misses, DB_RPS, r.db, DB_MS);
+      total += load * 60;
+      dropped += p.dropped * 60;
+      const missShare = load ? misses / load : 0;
+      const latency = API_MS + cacheMs + missShare * (Number.isFinite(p.latencyMs) ? p.latencyMs : 1000);
+      maxLatency = Math.max(maxLatency, latency);
+      maxBusy = Math.max(maxBusy, p.busy);
+      points.push({
+        t,
+        values: { latency: round(latency, 1), hit: round((1 - missShare) * 100, 1), busy: round(p.busy * 100, 1) },
+      });
+    }
+
+    const fresh = r.cache === "local" ? TTL[r.ttl].seconds : 0;
+    const cost = monthlyCost(c);
+    const checks = [
+      {
+        id: "latency",
+        label: `Redirects answer within ${LATENCY_LIMIT_MS} ms on average`,
+        pass: maxLatency <= LATENCY_LIMIT_MS,
+        detail: `worst minute ${round(maxLatency, 1)} ms`,
+      },
+      {
+        id: "dropped",
+        label: "No redirect fails",
+        pass: dropped < 1,
+        detail: dropped < 1 ? "none failed" : `${round((dropped / total) * 100, 1)}% failed`,
+      },
+      {
+        id: "busy",
+        label: `The database stays under ${BUSY_LIMIT * 100}% busy`,
+        pass: maxBusy < BUSY_LIMIT,
+        detail: `peak ${round(maxBusy * 100)}%`,
+      },
+      {
+        id: "fresh",
+        label: `An edited link works within ${FRESH_LIMIT_S} seconds`,
+        pass: fresh <= FRESH_LIMIT_S,
+        detail: fresh === 0 ? "right away" : `up to ${fresh >= 3600 ? "an hour" : `${fresh} s`} late`,
+      },
+      {
+        id: "budget",
+        label: `Stays within ${money(BUDGET)} a month`,
+        pass: cost <= BUDGET,
+        detail: `${money(cost)} a month`,
+      },
+    ];
+    return { points, checks, monthlyCost: cost, passed: checks.every((x) => x.pass) };
+  },
+  hints: {
+    latency: "Every miss costs a database round trip, and a busy database answers slower. Fewer misses or more database headroom both help.",
+    dropped: "At the peak more lookups reach the database than it can serve. Either send it fewer, or give it more servers.",
+    busy: "Look at the hit-rate chart: whatever the cache misses lands on the database.",
+    fresh: "When a link is edited, the API can delete it from a shared cache. A copy sitting in each server's memory just waits for its expiry.",
+    budget: "Database servers are the expensive part. A cache that answers more lookups lets you run fewer of them — but cache gigabytes cost money too.",
+  },
+  spec: {
+    know: [
+      `Redirects run at ${BASE_RPS} a second. From 9:10 they climb over ${SPIKE.rise} minutes to ${PEAK_RPS.toLocaleString("en-US")} a second, hold for ${SPIKE.hold} minutes, then ease back over ${SPIKE.fall}.`,
+      `${HOT_SHARE * 100}% of the extra traffic goes to the influencer's one link. Any cache keeps that link, so it always hits.`,
+      `A shared cache answers ${round(sharedHit(1) * 100)}% of the other lookups at 1 GB, about 12 points more each time you double it, up to ${round(sharedHit(32) * 100)}%. It costs ${money(SHARED_GB_COST)} per GB a month and adds ${SHARED_MS} ms.`,
+      `A cache in each API server's memory is free but answers only ${LOCAL_HIT * 100}% of the other lookups: every server keeps its own copy of the same 1 GB.`,
+      `Expiry changes the hit rate: after 1 hour it's as above, after 1 minute ${TTL["60s"].keep * 100}% of it, after 10 seconds ${TTL["10s"].keep * 100}% of it.`,
+      `When a link is edited, the API deletes it from the shared cache. Copies in server memory keep the old target until they expire.`,
+      `A database read server handles ${DB_RPS.toLocaleString("en-US")} lookups a second, answers in ${DB_MS} ms when idle and costs ${money(DB_COST)} a month. Response time doubles at half busy and climbs steeply near full; past full, lookups fail.`,
+      `A redirect takes ${API_MS} ms in the API, plus the cache, plus the database for a miss. The check uses the average over a minute.`,
+    ],
+    pass: [
+      `Redirects answer within ${LATENCY_LIMIT_MS} ms on average`,
+      "No redirect fails",
+      `The database stays under ${BUSY_LIMIT * 100}% busy`,
+      `An edited link works within ${FRESH_LIMIT_S} seconds`,
+      `Stays within ${money(BUDGET)} a month`,
+    ],
+    links: [
+      {
+        title: "Caching strategies",
+        url: "https://docs.aws.amazon.com/whitepapers/latest/database-caching-strategies-using-redis/caching-patterns.html",
+        note: "Cache-aside, write-through, and how TTL trades freshness for hits.",
+      },
+    ],
+  },
+};

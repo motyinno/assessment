@@ -9,8 +9,8 @@ const tabs = (role: string, id: string, isSuperAdmin = false) =>
 
 describe("visibleSections", () => {
   it("keeps the sidebar short for every role", () => {
-    expect(ids("USER")).toEqual(["dashboard", "climb", "assessments", "matrix", "people"]);
-    expect(ids("ADMIN")).toEqual(["dashboard", "climb", "assessments", "matrix", "people", "pdps", "statistics", "settings"]);
+    expect(ids("USER")).toEqual(["dashboard", "climb", "contest", "assessments", "matrix", "people"]);
+    expect(ids("ADMIN")).toEqual(["dashboard", "climb", "contest", "assessments", "matrix", "people", "pdps", "statistics", "settings"]);
   });
 
   it("shows each role only its tabs", () => {
@@ -21,7 +21,7 @@ describe("visibleSections", () => {
     expect(tabs("MANAGER", "people")).toEqual(["My team", "Users", "Org chart"]);
     expect(tabs("ADMIN", "settings")).toEqual(["Tech matrix", "Session templates", "Interview questions"]);
     expect(tabs("ADMIN", "settings", true)).toEqual(["Tech matrix", "Session templates", "Interview questions"]);
-    expect(tabs("ADMIN", "super", true)).toEqual(["Activity", "HRM sync"]);
+    expect(tabs("ADMIN", "super", true)).toEqual(["Activity", "HRM sync", "Advent"]);
     expect(tabs("ADMIN", "super")).toBeUndefined();
   });
 

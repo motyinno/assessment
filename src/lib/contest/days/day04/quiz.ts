@@ -1,0 +1,139 @@
+import type { Question } from "../../types";
+
+/** Server-only: holds the answers. */
+export const day04Quiz: Question[] = [
+  {
+    id: "scan",
+    kind: "estimate",
+    prompt: "“My orders” filters the 50,000,000-row orders table by customer, and there's no index on that column. The database scans about 1,000,000 rows a second. How many seconds does one page load take?",
+    unit: "s",
+    answer: 50_000_000 / 1_000_000,
+    tolerance: 0.15,
+    placeholder: "e.g. 5",
+    helpers: [],
+    explanation:
+      "50M ÷ 1M = 50 seconds for every page view, and each one keeps a CPU busy the whole time. An index on the customer column turns it into a lookup of a few rows. No number of replicas fixes a missing index.",
+  },
+  {
+    id: "lag",
+    kind: "estimate",
+    prompt: "Replica lag is 0.4 s plus 12 ms for every order per second. At the sale's peak, customers place 300 orders a second. How many seconds behind are the replicas?",
+    unit: "s",
+    answer: 0.4 + 0.012 * 300,
+    tolerance: 0.15,
+    placeholder: "e.g. 1",
+    helpers: [{ label: "ms → seconds", op: "÷", value: 1000 }],
+    explanation:
+      "0.4 + 0.012 × 300 = 4 seconds, against 1.6 s on a normal day. A read-your-writes window tuned on a quiet day breaks on the busiest one.",
+  },
+  {
+    id: "what-lag",
+    kind: "choice",
+    prompt: "A customer places an order, and a second later “My orders” doesn't show it. The replica is healthy. What happened?",
+    options: [
+      {
+        id: "a",
+        text: "The order was lost and needs to be placed again",
+        why: "The primary confirmed it, so it's safe. Asking them to order again is exactly how the duplicates happen.",
+      },
+      {
+        id: "b",
+        text: "The read went to a replica that hasn't applied the write yet",
+        why: "Asynchronous replicas copy writes after the primary confirms them. For a few seconds the replica is an older version of the truth.",
+      },
+      {
+        id: "c",
+        text: "The browser cached the old page",
+        why: "Possible in general, but the description says the replica serves the old data, and caching wouldn't depend on the sale's load.",
+      },
+      {
+        id: "d",
+        text: "Two customers wrote the same row and one write won",
+        why: "Every order is a new row, so there's nothing to conflict over.",
+      },
+    ],
+    correct: "b",
+    explanation:
+      "That's replication lag. The usual fix is read-your-writes: for a short time after a user writes, read their own data from the primary, or wait until the replica has caught up to that write's position.",
+  },
+  {
+    id: "failover",
+    kind: "choice",
+    prompt: "The primary dies, and you promote an asynchronous replica that was 3 seconds behind. What happens to the orders from those 3 seconds?",
+    options: [
+      {
+        id: "a",
+        text: "The new primary fetches them from the old one",
+        why: "The old primary is dead; there's nobody to fetch from. That's the whole problem.",
+      },
+      {
+        id: "b",
+        text: "They're lost, even though customers were told the order went through",
+        why: "With async replication, a confirmed write can exist only on the primary. Losing it loses the write: the recovery point objective is the lag.",
+      },
+      {
+        id: "c",
+        text: "The replica refuses to be promoted until it catches up",
+        why: "It can't catch up from a dead primary, and waiting means the shop stays down.",
+      },
+      {
+        id: "d",
+        text: "Nothing: replicas have every confirmed write by definition",
+        why: "Only synchronous replicas do, and they slow every write down to wait for them.",
+      },
+    ],
+    correct: "b",
+    explanation:
+      "Asynchronous replication trades a little data at risk for fast writes. If losing seconds of orders isn't acceptable, keep at least one replica synchronous, or confirm orders only once a replica has them.",
+  },
+  {
+    id: "pages",
+    kind: "choice",
+    prompt: "A long-time customer scrolls “My orders” to page 500. Which way of fetching pages stays fast?",
+    options: [
+      {
+        id: "a",
+        text: "OFFSET 10,000 LIMIT 20",
+        why: "The database still walks past the first 10,000 rows to throw them away, so deep pages get slower and slower.",
+      },
+      {
+        id: "b",
+        text: "WHERE created_at < the last one you showed, LIMIT 20",
+        why: "With an index on (customer, created_at) the database jumps straight to the spot. Page 500 costs the same as page 1.",
+      },
+      {
+        id: "c",
+        text: "Load all orders once and page in the browser",
+        why: "Fine for ten orders, not for thousands, and the list goes stale as soon as a new one comes in.",
+      },
+      {
+        id: "d",
+        text: "Cache every page of every customer",
+        why: "Most pages are read once. You'd pay for memory and invalidation for almost no hits.",
+      },
+    ],
+    correct: "b",
+    explanation:
+      "Cursor (keyset) pagination uses an index to start where the last page ended. It also doesn't skip or repeat rows when new orders arrive while someone is scrolling.",
+  },
+  {
+    id: "parts",
+    kind: "matching",
+    prompt: "Match each part to its job.",
+    left: [
+      { id: "primary", text: "Primary" },
+      { id: "replica", text: "Read replica" },
+      { id: "pool", text: "Connection pool" },
+      { id: "index", text: "Index" },
+    ],
+    right: [
+      { id: "conn", text: "Reuses a few open database connections for many requests" },
+      { id: "find", text: "Finds matching rows without reading the whole table" },
+      { id: "write", text: "Accepts every write and decides their order" },
+      { id: "read", text: "Serves reads from a copy that may be a little behind" },
+    ],
+    pairs: { primary: "write", replica: "read", pool: "conn", index: "find" },
+    explanation:
+      "Replicas scale reads, not writes; the primary still takes them all. A pool keeps the database from drowning in connections, and indexes make each query cheap enough that you need fewer of either.",
+  },
+];
