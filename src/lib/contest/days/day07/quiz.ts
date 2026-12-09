@@ -49,14 +49,14 @@ export const day07Quiz: Question[] = [
     id: "size",
     kind: "estimate",
     prompt:
-      "Each of 2,000,000 products has about 500 bytes of searchable text, and the index takes about the same space as the text. The cluster keeps 3 copies of everything. How many GB is that?",
+      "Each of 2,000,000 products has about 500 bytes of searchable text, and the index (leaving aside the prefix n-grams) takes about the same space as the text. The cluster keeps 3 copies of everything. How many GB is that?",
     unit: "GB",
     answer: (2_000_000 * 500 * 2 * 3) / 1e9,
     tolerance: 0.15,
     placeholder: "e.g. 20",
     helpers: [{ label: "bytes → GB", op: "÷", value: 1e9, display: "10⁹" }],
     explanation:
-      "2M × 500 bytes = 1 GB of text, plus about 1 GB of index, so 2 GB per copy. Three copies make 6 GB. That fits comfortably on every node, so you add nodes for throughput and safety, not for space.",
+      "2M × 500 bytes = 1 GB of text, plus about 1 GB of index, so 2 GB per copy. Three copies make 6 GB. Prefix n-grams can make the index 2–3× bigger, and it still fits comfortably on every node, so you add nodes for throughput and safety, not for space.",
   },
   {
     id: "sync",

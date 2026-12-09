@@ -69,7 +69,7 @@ export const day04Quiz: Question[] = [
       {
         id: "b",
         text: "They're lost, even though customers were told the order went through",
-        why: "With async replication, a confirmed write can exist only on the primary. Losing it loses the write: the recovery point objective is the lag.",
+        why: "With async replication, a confirmed write can exist only on the primary. Losing it loses the write: the data you lose — your effective recovery point — is the lag.",
       },
       {
         id: "c",

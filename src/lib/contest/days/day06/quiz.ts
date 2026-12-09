@@ -104,7 +104,7 @@ export const day06Quiz: Question[] = [
       {
         id: "c",
         text: "Mark it pending and settle it from the provider's webhook or a status check",
-        why: "Tell the shopper you're confirming the payment. The provider's webhook, or a lookup by idempotency key, gives you the real answer.",
+        why: "Tell the shopper you're confirming the payment. The provider's webhook, or a status check (re-send with the same idempotency key, or look up by your attempt id), gives you the real answer.",
       },
       {
         id: "d",
