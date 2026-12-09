@@ -4,9 +4,9 @@
  * memory (dictionaries, org units, mapped employees, current DB counts) and
  * return a `GuardResult`. Testable against fixtures alone.
  *
- * `CONCURRENT_RUN` is NOT here — it depends on `pg_try_advisory_lock`'s live
- * state, not on any in-memory data, so it lives in `lock.ts`/`sync.ts`. It
- * still reports through the same `GuardResult` shape for uniform handling.
+ * `CONCURRENT_RUN` is NOT here — it depends on live database state (the
+ * one-RUNNING-row index), not on any in-memory data, so sync.ts's launch()
+ * handles it and records the run as SKIPPED_LOCKED.
  */
 import type { HrmDictionaries } from "@/lib/hrm/dictionaries";
 import type { MappedEmployee } from "@/lib/hrm/mapping";

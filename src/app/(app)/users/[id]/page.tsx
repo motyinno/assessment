@@ -94,6 +94,8 @@ interface ProfileData extends Omit<HrmUserFields, "departments"> {
   project: string | null;
   managerId: string | null;
   manager: ManagerRef | null;
+  /** HRM-owned fields an admin took over; the sync leaves them alone. */
+  hrmLockedFields: string[];
   participations: Participation[];
   pdps: Pdp[];
   // Raw Prisma join shape — flattened before rendering (isFilterable:false
@@ -153,17 +155,22 @@ function MetaItem({
   );
 }
 
-// Shown under a field HRM sync owns (`name` only now — jobTitle and
-// departments have no edit UI at all yet). Guarded server-side too (S03:
-// 409 "Managed by HRM"); this is purely so the reason doesn't surface as a
-// save error the first time someone tries to edit it.
-function ManagedByHrmNote() {
+const HRM_FIELD_LABEL: Record<string, string> = {
+  name: "Name",
+  grade: "Grade",
+  managerId: "Manager",
+  role: "Role",
+};
+
+// Shown under a field the HRM sync writes. Once someone edits it here the
+// sync stops writing it (lib/hrm/locks.ts), so the note says which state the
+// field is in rather than "read-only".
+function HrmFieldNote({ locked }: { locked: boolean }) {
   return (
     <p className="text-[11px] text-muted-foreground">
-      Managed by HRM ·{" "}
-      <Link href="/admin/hrm-sync" className="text-primary hover:underline">
-        why
-      </Link>
+      {locked
+        ? "Set manually — the HRM sync keeps this value."
+        : "From HRM. If you change it, the HRM sync keeps your version."}
     </p>
   );
 }
@@ -201,6 +208,7 @@ export default function UserProfilePage() {
   });
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState("");
+  const [unlocking, setUnlocking] = useState<string | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   // Per-row retry/remove on a FAILED pdp: which row is busy + any row-level error.
@@ -263,6 +271,30 @@ export default function UserProfilePage() {
     setEditOpen(true);
   }
 
+  // Hand one field back to HRM: the API drops it from hrmLockedFields and the
+  // next sync (or the person's next sign-in) writes HRM's value again.
+  async function returnToHrm(field: string) {
+    if (!profile) return;
+    setEditError("");
+    setUnlocking(field);
+    try {
+      const res = await fetch(`/api/users/${profile.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hrmUnlock: [field] }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(apiErrorMessage(data, "Failed to save"));
+      }
+      await fetchProfile();
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setUnlocking(null);
+    }
+  }
+
   async function submitEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!profile) return;
@@ -284,7 +316,7 @@ export default function UserProfilePage() {
           .map((p) => p.trim())
           .filter(Boolean),
       };
-      if (!isHrmManaged) body.name = editForm.name;
+      body.name = editForm.name;
       if (isAdmin) {
         body.managerId = editForm.managerId;
         body.role = editForm.role;
@@ -917,10 +949,9 @@ export default function UserProfilePage() {
                 <Input
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  disabled={isHrmManaged}
                   required
                 />
-                {isHrmManaged && <ManagedByHrmNote />}
+                {isHrmManaged && <HrmFieldNote locked={profile.hrmLockedFields.includes("name")} />}
               </div>
               {isAdmin && (
                 <div className="space-y-1.5">
@@ -998,6 +1029,31 @@ export default function UserProfilePage() {
                     {isHrmManaged
                       ? "Start typing a name or email. Your choice is kept — the HRM sync won't overwrite it."
                       : "Start typing a name or email."}
+                  </p>
+                </div>
+              )}
+              {isHrmManaged && isAdmin && profile.hrmLockedFields.length > 0 && (
+                <div className="rounded-md border border-dashed px-3 py-2 space-y-1">
+                  <p className="text-xs text-muted-foreground">
+                    Set manually, so the HRM sync leaves them as they are:
+                  </p>
+                  <ul className="space-y-0.5">
+                    {profile.hrmLockedFields.map((field) => (
+                      <li key={field} className="flex items-center justify-between text-xs">
+                        <span>{HRM_FIELD_LABEL[field] ?? field}</span>
+                        <button
+                          type="button"
+                          className="text-primary hover:underline disabled:opacity-50"
+                          disabled={unlocking !== null}
+                          onClick={() => returnToHrm(field)}
+                        >
+                          {unlocking === field ? "Returning..." : "Return to HRM value"}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-muted-foreground">
+                    HRM&apos;s value comes back on the next sync or the person&apos;s next sign-in.
                   </p>
                 </div>
               )}

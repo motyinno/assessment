@@ -108,3 +108,17 @@ describe("entitledRole — the same rule, without the 'never lowers' guard", () 
     expect(entitledRole("M9")).toBeNull();
   });
 });
+
+describe("computeRoleGrants — role set by hand", () => {
+  it("does not raise someone whose role an admin locked", () => {
+    const grants = computeRoleGrants(
+      [employee(1, { managerialLevel: "M3" }), employee(2, { managerialLevel: "M3" })],
+      roles([
+        [1, "USER"],
+        [2, "USER"],
+      ]),
+      new Set([1])
+    );
+    expect(grants.map((g) => g.hrmEmployeeId)).toEqual([2]);
+  });
+});

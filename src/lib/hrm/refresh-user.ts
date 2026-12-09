@@ -18,6 +18,7 @@ import { searchEmployees } from "@/lib/hrm/employees";
 import { loadDictionaries, type HrmDictionaries } from "@/lib/hrm/dictionaries";
 import { mapEmployee } from "@/lib/hrm/mapping";
 import { buildUserWrite } from "@/lib/hrm/apply-user";
+import { isHrmLocked } from "@/lib/hrm/locks";
 import { log } from "@/lib/logger";
 import { resolveDivisionId, type DepartmentWithPath } from "@/lib/org-structure";
 
@@ -69,10 +70,13 @@ export async function refreshEmployeeByEmail(email: string): Promise<void> {
 
     const existing = await prisma.user.findUnique({
       where: { email: mapped.email },
-      select: { id: true, grade: true, managerSetManually: true },
+      select: { id: true, grade: true, hrmLockedFields: true },
     });
 
-    const write = buildUserWrite(mapped, existing ? { grade: existing.grade } : null);
+    const write = buildUserWrite(
+      mapped,
+      existing ? { grade: existing.grade, hrmLockedFields: existing.hrmLockedFields } : null
+    );
 
     let userId: string;
     if (write.create) {
@@ -93,7 +97,7 @@ export async function refreshEmployeeByEmail(email: string): Promise<void> {
     // sync's `resolveManagers`. This path matters more than that one: it runs
     // on EVERY sign-in, so without the guard an admin's correction would be
     // undone the moment that person next logs in.
-    if (mapped.hrmManagerId !== null && !existing?.managerSetManually) {
+    if (mapped.hrmManagerId !== null && !isHrmLocked(existing?.hrmLockedFields, "managerId")) {
       const manager = await prisma.user.findUnique({
         where: { hrmEmployeeId: mapped.hrmManagerId },
         select: { id: true },

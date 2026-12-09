@@ -127,7 +127,7 @@ describe("buildUserWrite — update (existing user)", () => {
     expect(update?.hrmDismissed).toBe(false);
   });
 
-  it("name and jobTitle are always overwritten from HRM", () => {
+  it("name and jobTitle are overwritten from HRM when nobody edited them", () => {
     const { update } = buildUserWrite(mapped({ name: "New Name", jobTitle: "New Title" }), { grade: "sen" }, NOW);
     expect(update?.name).toBe("New Name");
     expect(update?.jobTitle).toBe("New Title");
@@ -136,5 +136,38 @@ describe("buildUserWrite — update (existing user)", () => {
   it("returns no `create` key", () => {
     const write = buildUserWrite(mapped(), { grade: "sen" }, NOW);
     expect(write.create).toBeUndefined();
+  });
+});
+
+describe("buildUserWrite — manual overrides (hrmLockedFields)", () => {
+  it("a name edited in the app is not overwritten", () => {
+    const { update } = buildUserWrite(
+      mapped({ name: "HRM Name", jobTitle: "New Title" }),
+      { grade: "sen", hrmLockedFields: ["name"] },
+      NOW
+    );
+    expect(update).not.toHaveProperty("name");
+    // other HRM-owned fields still flow
+    expect(update?.jobTitle).toBe("New Title");
+  });
+
+  it("a grade cleared on purpose is not refilled from HRM", () => {
+    const { update } = buildUserWrite(mapped({ grade: "mid" }), { grade: null, hrmLockedFields: ["grade"] }, NOW);
+    expect(update).not.toHaveProperty("grade");
+  });
+
+  it("an unrelated lock leaves name and empty-grade fill alone", () => {
+    const { update } = buildUserWrite(
+      mapped({ name: "HRM Name", grade: "mid" }),
+      { grade: null, hrmLockedFields: ["managerId", "role"] },
+      NOW
+    );
+    expect(update?.name).toBe("HRM Name");
+    expect(update?.grade).toBe("mid");
+  });
+
+  it("a brand-new person gets everything from HRM", () => {
+    const { create } = buildUserWrite(mapped({ name: "HRM Name" }), null, NOW);
+    expect(create?.name).toBe("HRM Name");
   });
 });

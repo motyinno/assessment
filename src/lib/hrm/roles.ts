@@ -83,13 +83,20 @@ export interface RoleGrant {
  * role they have. Correcting roles downward — after this rule changed, or after
  * a genuine demotion in HRM — is a separate, deliberate operation, see
  * scripts/recompute-roles.ts.
+ *
+ * Never touches anyone in `lockedHrmEmployeeIds` either: those are people whose
+ * role an admin set by hand (`hrmLockedFields` contains "role", see locks.ts).
+ * Without this an admin who lowered an M3 from ADMIN would see the sync raise
+ * them straight back on the next run.
  */
 export function computeRoleGrants(
   employees: MappedEmployee[],
-  existingRoleByHrmEmployeeId: Map<number, Role>
+  existingRoleByHrmEmployeeId: Map<number, Role>,
+  lockedHrmEmployeeIds: ReadonlySet<number> = new Set()
 ): RoleGrant[] {
   const grants: RoleGrant[] = [];
   for (const e of employees) {
+    if (lockedHrmEmployeeIds.has(e.hrmEmployeeId)) continue;
     const entitled = entitledRole(e.managerialLevel);
     if (!entitled) continue;
 
