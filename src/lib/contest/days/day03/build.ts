@@ -271,6 +271,8 @@ export const day03Build: BuildDef = {
       `The allowlist gives the office's address its own limit of ${OFFICE_ALLOW_PER_MIN} a minute; everyone else gets the limit you set.`,
       `The load balancer sends each request to the next server in turn (round robin per request). Counters in each auth server only see what lands there: an address sending many attempts gets about servers × the limit, while a person's few retries, mixed in with everyone else's traffic, can land two on the same server.`,
       `A shared store keeps one count per key for all servers and costs ${money(STORE_COST)} a month. An auth server checks ${SERVER_CHECKS} passwords a second (${SERVER_MS} ms of CPU each) and costs ${money(SERVER_COST)} a month. Rejected attempts and CAPTCHAs cost it nothing.`,
+      "Even 45 guesses a second is about 160,000 an hour; at the 0.1–2% that work, that's roughly 160–3,200 accounts an hour. Rate limiting protects capacity; breach-list checks and step-up MFA are what protect the accounts.",
+      "A per-address limit would also hurt phones behind a carrier's shared address. Real limiters count only failed logins and key them on the address plus a device cookie or the account; the office allowlist stands in for that here.",
       "The checks look at the worst minute of the hour.",
     ],
     pass: [

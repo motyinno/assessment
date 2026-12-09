@@ -17,14 +17,14 @@ export const day03Quiz: Question[] = [
   {
     id: "bucket",
     kind: "estimate",
-    prompt: "A token bucket holds up to 5 tokens and gains 10 tokens a minute, one every 6 seconds. It starts full. What's the most login attempts one address can make in the first minute?",
+    prompt: "A token bucket holds up to 5 tokens and gains one token every 6 seconds, the first at 6 s. It starts full. What's the most login attempts one address can make in the first 60 seconds, counting the token that arrives at exactly 60 s?",
     unit: "attempts",
     answer: 5 + 10,
     tolerance: 0.15,
     placeholder: "e.g. 8",
     helpers: [],
     explanation:
-      "The 5 saved tokens go at once, then 10 more arrive during the minute: 15. After that it settles to 10 a minute. The bucket size is the burst you forgive; the refill rate is the long-run limit.",
+      "The 5 saved tokens go at once, then tokens arrive at 6, 12, … 60 s: 10 more, so 15. After that it settles to 10 a minute. The bucket size is the burst you forgive; the refill rate is the long-run limit.",
   },
   {
     id: "counters",

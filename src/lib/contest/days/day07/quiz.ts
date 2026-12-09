@@ -43,7 +43,7 @@ export const day07Quiz: Question[] = [
     ],
     correct: "a",
     explanation:
-      "An inverted index maps each term to the documents that contain it, like the index at the back of a book. A query becomes a few lookups and list merges, no matter how big the catalog grows.",
+      "An inverted index maps each term to the documents that contain it, like the index at the back of a book. A query becomes a few lookups and list merges — far less than a scan, even though the lists grow with the catalog. For search as you type, the index also stores word prefixes (edge n-grams), so \"gif\" already finds \"gift\".",
   },
   {
     id: "size",

@@ -61,7 +61,7 @@ export const day08Quiz: Question[] = [
   {
     id: "no-timeout-breaker",
     kind: "choice",
-    prompt: "You turn on a circuit breaker but leave the call with no timeout. Recommendations start hanging. What happens?",
+    prompt: "You turn on a circuit breaker but leave the call with no timeout. The server's own 30-second request timeout kills the page, but it doesn't cancel the outgoing call or report it as failed. Recommendations start hanging. What happens?",
     options: [
       {
         id: "a",
@@ -76,7 +76,7 @@ export const day08Quiz: Question[] = [
       {
         id: "c",
         text: "The breaker opens after the first 30-second hang and pages recover",
-        why: "The server killing the page at 30 s isn't an error from recommendations: the call never failed, so the breaker counted nothing.",
+        why: "Killing the page doesn't cancel the call or mark it failed, so the breaker counts nothing. (Where a request timeout does cancel the call as an error, a breaker could open after the first 30 s — by then 45,000 threads are already stuck.)",
       },
       {
         id: "d",
