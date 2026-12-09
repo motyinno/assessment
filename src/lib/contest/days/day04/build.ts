@@ -150,7 +150,13 @@ export const day04Build: BuildDef = {
       const ms = (p: { latencyMs: number }) => (Number.isFinite(p.latencyMs) ? p.latencyMs : 1000);
       const queryMs = reads ? (pinned * ms(primary) + replicaReads * (replicas ? ms(replicas) : 0)) / reads : 0;
       const page = APP_MS + PAGE_QUERIES * queryMs;
-      const missing = r.replicas && r.pin !== "all" && r.pin !== "caught" && r.pinS < lag ? writes : 0;
+      // The customer's first read after the window: how likely it still lands before the replica has the order.
+      const missing =
+        !r.replicas || r.pin === "all" || r.pin === "caught" || r.pinS >= lag
+          ? 0
+          : r.pinS === 0
+            ? writes
+            : writes * Math.min(1, (lag - r.pinS) / READ_EVERY_S);
 
       maxPage = Math.max(maxPage, page);
       maxBusy = Math.max(maxBusy, primary.busy);
@@ -215,6 +221,7 @@ export const day04Build: BuildDef = {
       `A read replica serves ${REPLICA_READS.toLocaleString("en-US")} reads a second and costs ${money(REPLICA_COST)} a month. Every query takes ${QUERY_MS} ms on an idle database, stays close to that until about 70% busy, then climbs steeply: 3× at 80%, about 8× at 90%.`,
       `Healthy replicas trail the primary by about ${LAG_BASE_S} s. At 9:20 a bulk price update for the sale commits; replaying it puts the replicas up to ${LAG_SPIKE_S} s behind within a minute, for ${BULK.hold} minutes, and they catch up over the next ${BULK.fall}. Real lag spikes come from exactly this kind of thing: big transactions, long queries on a replica, a replica that can't keep up.`,
       `After ordering, a customer opens their orders right away and then about every ${READ_EVERY_S} seconds. Reads in the window after their write go to the primary: 1 plus one per ${READ_EVERY_S} s of window, per order.`,
+      `With a window shorter than the lag, the customer's next read after the window reaches a replica that doesn't have the order yet with a chance of (lag − window) ÷ ${READ_EVERY_S} s; with no window, the read right after ordering already does. Any such order counts as missing.`,
       "“Until a replica has their write” remembers the position of each customer's last write in the primary's log and sends their reads to the primary only until a replica has replayed past it (an LSN in Postgres, a GTID in MySQL). Its window is exactly the lag.",
       `A page makes ${PAGE_QUERIES} queries one after another, plus ${APP_MS} ms in the app.`,
       "With no replicas, every read goes to the primary.",

@@ -17,13 +17,15 @@ const DBS: Record<string, { label: string; writes: number; cost: number }> = {
 };
 const REDIS_COST = 150;
 const REDIS_FSYNC_S = 1;
+/** appendfsync everysec: a crash can lose about 1–2 s of writes. */
+const REDIS_LOSS_S = 2;
 
 const FLUSH_MS: Record<string, number> = { "250": 250, "1000": 1000, "5000": 5000, "30000": 30_000 };
 
 const LAG_LIMIT_S = 5;
 const LOCK_LIMIT_MS = 50;
 const DB_BUSY_LIMIT = 0.8;
-const LOSS_LIMIT_S = 1;
+const LOSS_LIMIT_S = 2;
 const BUDGET = 700;
 const LAG_CHART_CAP = 120;
 const LOCK_CHART_CAP = 500;
@@ -168,7 +170,7 @@ export const day09Build: BuildDef = {
     }
 
     const cost = monthlyCost(c);
-    const lost = Math.max(maxQueuedS + (mode === "buffer" ? flushMs / 1000 : 0), redis ? REDIS_FSYNC_S : 0);
+    const lost = Math.max(maxQueuedS + (mode === "buffer" ? flushMs / 1000 : 0), redis ? REDIS_LOSS_S : 0);
     const checks = [
       {
         id: "lag",
@@ -217,7 +219,7 @@ export const day09Build: BuildDef = {
       `An UPDATE holds its row lock for ${ROW_LOCK_MS} ms, so one row takes at most ${ROW_RPS} updates a second. Waits grow like a queue as it fills up.`,
       `A sharded counter sends each catch to one of N rows at random. A buffer adds catches up in memory on each of the ${APP_SERVERS} app servers and writes one sum per flush.`,
       `The standard database takes ${DBS.standard.writes.toLocaleString("en-US")} writes a second (${money(DBS.standard.cost)}/mo), the large one ${DBS.large.writes.toLocaleString("en-US")} (${money(DBS.large.cost)}/mo).`,
-      `With a scores table every catch is also an UPDATE of the player's row. A Redis sorted set (${money(REDIS_COST)}/mo) takes the scores off Postgres and writes its log to disk every ${REDIS_FSYNC_S} s.`,
+      `With a scores table every catch is also an UPDATE of the player's row. A Redis sorted set (${money(REDIS_COST)}/mo) takes the scores off Postgres and writes its log to disk every ${REDIS_FSYNC_S} s, so a crash can lose about 1–${REDIS_LOSS_S} s of scores.`,
       "Writes that don't fit wait in line in the app servers' memory; the total is behind by that line plus, for a buffer, one flush interval. A crash loses whatever was still in memory: the waiting line and the unflushed buffer.",
     ],
     pass: [

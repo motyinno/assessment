@@ -54,7 +54,7 @@ export const day09Quiz: Question[] = [
     ],
     correct: "b",
     explanation:
-      "Write buffering trades freshness and durability for throughput. At 1 s you lose at most one second of catches and still cut writes by thousands of times.",
+      "Write buffering trades freshness and durability for throughput. At 1 s a crash loses about a second of catches — in the same range as Redis's own 1–2 s with appendfsync everysec — and you still cut writes by thousands of times.",
   },
   {
     id: "top-ten",

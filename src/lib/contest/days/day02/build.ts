@@ -29,7 +29,9 @@ type TtlId = keyof typeof TTL;
 const LATENCY_LIMIT_MS = 15;
 const BUSY_LIMIT = 0.7;
 const FRESH_LIMIT_S = 60;
-const BUDGET = 560;
+const BUDGET = 510;
+/** After an edit, cache misses for that link read the primary for this long. */
+const EDIT_GUARD_S = 10;
 
 const redirectsAt = (t: number) => BASE_RPS + (PEAK_RPS - BASE_RPS) * pulse(t, SPIKE.start, SPIKE.rise, SPIKE.hold, SPIKE.fall);
 
@@ -41,7 +43,8 @@ function read(c: BuildChoices) {
   const ttl: TtlId = c.ttl === "10s" || c.ttl === "60s" ? c.ttl : "1h";
   const gb = cache === "shared" ? Math.max(1, Math.round(Number(c.gb) || 1)) : 0;
   const db = Math.max(1, Math.round(Number(c.db) || 1));
-  return { cache, ttl, gb, db };
+  const guard = c.onEdit === "guard";
+  return { cache, ttl, gb, db, guard };
 }
 
 function tailHit(c: ReturnType<typeof read>) {
@@ -96,6 +99,20 @@ export const day02Build: BuildDef = {
       })),
     },
     {
+      id: "onEdit",
+      kind: "choice",
+      label: "When a link is edited, the shared cache",
+      default: "delete",
+      options: [
+        { id: "delete", label: "Deletes it", detail: "the next miss refills it from a replica" },
+        {
+          id: "guard",
+          label: `Deletes it, and misses read the primary for ${EDIT_GUARD_S} s`,
+          detail: "a short marker says the link just changed",
+        },
+      ],
+    },
+    {
       id: "db",
       kind: "count",
       label: "Database read servers",
@@ -117,7 +134,7 @@ export const day02Build: BuildDef = {
       { title: "API servers", subtitle: r.cache === "local" ? `cache in memory · ${TTL[r.ttl].label}` : "redirect", edge: r.cache === "shared" ? "lookup" : "miss" },
     ];
     const db = { title: "Database", subtitle: `${r.db} read server${r.db === 1 ? "" : "s"}`, shape: "db" as const };
-    if (r.cache === "shared") return [...head, { title: "Shared cache", subtitle: `${r.gb} GB · ${TTL[r.ttl].label}`, edge: "miss" }, db];
+    if (r.cache === "shared") return [...head, { title: "Shared cache", subtitle: `${r.gb} GB · ${TTL[r.ttl].label}${r.guard ? " · edit marker" : ""}`, edge: "miss" }, db];
     return [...head, db];
   },
   monthlyCost,
@@ -152,7 +169,7 @@ export const day02Build: BuildDef = {
 
     // Even a deleted key can be refilled from a replica that hasn't seen the edit yet,
     // and then the old target stays until it expires: the TTL is the worst case for any cache.
-    const fresh = r.cache === "none" ? 0 : TTL[r.ttl].seconds;
+    const fresh = r.cache === "none" || (r.cache === "shared" && r.guard) ? 0 : TTL[r.ttl].seconds;
     const cost = monthlyCost(c);
     const checks = [
       {
@@ -180,7 +197,7 @@ export const day02Build: BuildDef = {
         detail:
           fresh === 0
             ? "right away"
-            : `up to ${fresh >= 3600 ? "an hour" : `${fresh} s`} late${r.cache === "shared" ? ": a miss can refill the old target from a lagging replica" : ""}`,
+            : `up to ${fresh >= 3600 ? "an hour" : `${fresh} s`} late${r.cache === "shared" ? ": a miss can refill the old target from a lagging replica" : ": memory copies can't be deleted"}`,
       },
       {
         id: "budget",
@@ -196,7 +213,7 @@ export const day02Build: BuildDef = {
     dropped: "At the peak more lookups reach the database than it can serve. Either send it fewer, or give it more servers.",
     busy: "Look at the hit-rate chart: whatever the cache misses lands on the database.",
     fresh:
-      "Deleting the key on edit fixes most cases, but a lookup right after the delete can read a replica that hasn't seen the edit and put the old target back. Whatever the cache, the expiry is your worst case.",
+      "Deleting the key on edit fixes most cases, but a lookup right after the delete can read a replica that hasn't seen the edit and put the old target back until it expires. Close that gap, or keep the expiry short. Copies in server memory can't be deleted at all.",
     budget: "Database servers are the expensive part. A cache that answers more lookups lets you run fewer of them, and gigabytes are cheap next to a server.",
   },
   spec: {
@@ -204,9 +221,9 @@ export const day02Build: BuildDef = {
       `Redirects run at ${BASE_RPS.toLocaleString("en-US")} a second. From 9:10 they climb over ${SPIKE.rise} minutes to ${PEAK_RPS.toLocaleString("en-US")} a second, hold for ${SPIKE.hold} minutes, then ease back over ${SPIKE.fall}.`,
       `${HOT_SHARE * 100}% of the extra traffic goes to the influencer's one link. Any cache keeps that link, so it always hits.`,
       `A shared cache answers ${round(sharedHit(1) * 100)}% of the other lookups at 1 GB, about 12 points more each time you double it, up to ${round(sharedHit(32) * 100)}%. It costs ${money(SHARED_GB_COST)} per GB a month and adds ${SHARED_MS} ms.`,
-      `A cache in each API server's memory is free but answers only ${LOCAL_HIT * 100}% of the other lookups: every server keeps its own copy of the same 1 GB.`,
+      `A cache in each API server's memory is free but answers only ${LOCAL_HIT * 100}% of the other lookups: each server warms its own copy, so every link misses once per server, and each server's 1 GB holds the same popular links instead of the servers adding up to one bigger cache.`,
       `Expiry changes the hit rate: after 1 hour it's as above, after 1 minute ${TTL["60s"].keep * 100}% of it, after 10 seconds ${TTL["10s"].keep * 100}% of it.`,
-      `When a link is edited, the API deletes it from the shared cache. But cache misses read database replicas, which can be a moment behind: a lookup right after the delete may put the old target back, and it then stays until it expires. Copies in server memory can't be deleted at all. So for any cache, the worst case for an edit is the expiry time (day 4 looks at replica lag).`,
+      `When a link is edited, the API deletes it from the shared cache. But cache misses read database replicas, which can be a moment behind: a lookup right after the delete may put the old target back, and it then stays until it expires. Copies in server memory can't be deleted at all. Copies in server memory can't be deleted at all. So the worst case for an edit is the expiry time, unless misses for a just-edited link read the primary: a short marker in the cache for ${EDIT_GUARD_S} s does that, and the extra primary reads are too few to matter. The race is rare, but at 60,000 redirects a second rare happens every day (day 4 looks at replica lag).`,
       `A database read server handles ${DB_RPS.toLocaleString("en-US")} lookups a second, answers in ${DB_MS} ms when idle and costs ${money(DB_COST)} a month. Response time stays near that until it's about 70% busy, then climbs steeply: 3× at 80%, about 8× at 90%. Past full, lookups fail.`,
       `A redirect takes ${API_MS} ms in the API, plus the cache, plus the database for a miss. The check uses the average over a minute.`,
     ],

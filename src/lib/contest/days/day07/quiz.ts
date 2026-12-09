@@ -6,14 +6,14 @@ export const day07Quiz: Question[] = [
     id: "backend-load",
     kind: "estimate",
     prompt:
-      "At the peak shoppers type 3,000 keystrokes a second. A 300 ms debounce sends 0.3 searches per keystroke, and the prefix cache answers 55% of searches. How many searches a second reach the search cluster?",
+      "At the peak shoppers type 3,000 keystrokes a second. A 150 ms debounce sends 0.5 searches per keystroke, and the prefix cache answers 55% of searches. How many searches a second reach the search cluster?",
     unit: "searches/s",
-    answer: 3000 * 0.3 * (1 - 0.55),
+    answer: 3000 * 0.5 * (1 - 0.55),
     tolerance: 0.1,
     placeholder: "e.g. 1000",
     helpers: [{ label: "percent → share", op: "÷", value: 100 }],
     explanation:
-      "3,000 × 0.3 = 900 searches, and 45% of those miss the cache: about 405 a second. Two cheap tricks in the browser and in front of the cluster cut the load more than sevenfold before you buy a single node.",
+      "3,000 × 0.5 = 1,500 searches, and 45% of those miss the cache: 675 a second. Two cheap tricks in the browser and in front of the cluster cut the load more than fourfold before you buy a single node.",
   },
   {
     id: "inverted",

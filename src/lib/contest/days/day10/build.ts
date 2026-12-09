@@ -27,7 +27,7 @@ const QUEUE_COST = 40;
 const CDNS: Record<string, { label: string; share: number; cost: number; detail: string }> = {
   none: { label: "None", share: 0, cost: 0, detail: "every request reaches the servers" },
   static: { label: "Images and scripts", share: 0.4, cost: 100, detail: "40% of requests" },
-  pages: { label: "Catalog and product pages too", share: 0.85, cost: 300, detail: "85% of requests · purged at 00:00 for sale prices" },
+  pages: { label: "Catalog and product page shells too", share: 0.85, cost: 300, detail: "85% of requests · page shells cached, prices from an uncached price API" },
 };
 
 const LATENCY_LIMIT_MS = 250;
@@ -118,7 +118,7 @@ export const day10Build: BuildDef = {
   series: [
     { id: "latency", label: "Response time", unit: "ms", threshold: LATENCY_LIMIT_MS, max: LATENCY_CHART_CAP },
     { id: "servers", label: "Servers running", unit: "", max: MAX_SERVERS },
-    { id: "wait", label: "Oldest order waiting", unit: "min", threshold: ORDER_WAIT_LIMIT_MIN, max: WAIT_CHART_CAP },
+    { id: "wait", label: "Wait for an order placed now", unit: "min", threshold: ORDER_WAIT_LIMIT_MIN, max: WAIT_CHART_CAP },
   ],
   diagram(c) {
     const { cdn, target, min, scaling, prewarm, queue } = read(c);
@@ -214,7 +214,7 @@ export const day10Build: BuildDef = {
         detail:
           lostOrders >= 1
             ? `${Math.round(lostOrders).toLocaleString("en-US")} checkouts failed`
-            : `oldest waited ${round(maxWait, 1)} min`,
+            : `longest wait ${round(maxWait, 1)} min`,
       },
       {
         id: "budget",
@@ -236,7 +236,7 @@ export const day10Build: BuildDef = {
     know: [
       `Requests: ${BASE_RPS.toLocaleString("en-US")} a second before midnight, up to ${PEAK_RPS.toLocaleString("en-US")} within ${SALE.rise} minutes of 00:00, held for ${SALE.hold} minutes, then easing off over ${SALE.fall}.`,
       `Orders: ${BASE_ORDERS} a second, rushing to ${PEAK_ORDERS.toLocaleString("en-US")} a second for the first ${RUSH.hold} minutes after midnight, back to normal ${RUSH.fall} minutes later. The database writes ${DB_ORDERS.toLocaleString("en-US")} orders a second.`,
-      `The CDN answers 40% of requests with images and scripts (${money(CDNS.static.cost)}/mo), or 85% with catalog and product pages too (${money(CDNS.pages.cost)}/mo). Pages cached before midnight would show pre-sale prices, so the page cache is purged at 00:00 (or prices are fetched separately from a cached page shell).`,
+      `The CDN answers 40% of requests with images and scripts (${money(CDNS.static.cost)}/mo), or 85% with catalog and product page shells too (${money(CDNS.pages.cost)}/mo). Prices are never cached: each page fetches them from a small price API on the web servers, and those calls are part of the 15% that reach you — so the sale prices are right from 00:00 and the hit rate doesn't dip.`,
       `A web server handles ${SERVER_RPS} requests a second at ${SERVER_MS} ms when not too busy; response time stays close to that until about 70% busy, then climbs (about 3× at 80%, 8× at 90%), and requests beyond capacity are dropped. Each always-on server costs ${money(SERVER_COST)} a month.`,
       `Every minute the autoscaler looks at last minute's load and asks for enough servers to sit at the target. New servers boot in ${COLD_BOOT_MIN} minutes, or ${WARM_BOOT_MIN} from a warm pool (${money(WARM_POOL_COST)}/mo). It never drops below the minimum or goes above ${MAX_SERVERS}.`,
       `A scheduled action at 23:50 asks for ${Object.values(SCHEDULES).join(", ")} servers (your pick), booting in ${COLD_BOOT_MIN} minutes, and holds that floor until 00:30; the autoscaler can still add more. One night a year costs next to nothing.`,

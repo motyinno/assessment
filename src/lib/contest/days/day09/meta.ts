@@ -22,7 +22,7 @@ export const day09Meta: DayMeta = {
       "An UPDATE holds the row lock for about 2 ms, so one row takes at most 500 updates a second.",
       "The team total is what prizes are paid on, so it lives in Postgres.",
       "The homepage shows the total and the top ten; a few seconds behind is fine.",
-      "Losing more than a second of catches in a crash would mean angry players.",
+      "Losing more than a couple of seconds of catches in a crash would mean angry players.",
     ],
     facts: [
       { label: "Peak catches", value: "20,000 / s" },

@@ -26,7 +26,7 @@ export const day10Quiz: Question[] = [
     placeholder: "e.g. 100000",
     helpers: [{ label: "minutes → seconds", op: "×", value: 60 }],
     explanation:
-      "The queue grows by 1,200 a second for 240 seconds: 288,000 orders. New orders keep arriving at about 200 a second, so it drains at roughly 1,000 a second and the last of them is written roughly 4–5 minutes later. No checkout fails — but the shopper sees \"order received, confirming\", not \"confirmed\": stock is reserved synchronously at checkout so nothing is oversold, and a payment can still fail later and needs a follow-up email.",
+      "The queue grows by 1,200 a second for 240 seconds: 288,000 orders. The last rush order waits 288,000 ÷ 1,200 = 4 minutes; with 200 a second still arriving, the queue itself is empty about 288,000 ÷ 1,000 ≈ 5 minutes after the rush. No checkout fails — but the shopper sees \"order received, confirming\", not \"confirmed\": stock is reserved synchronously at checkout so nothing is oversold, and a payment can still fail later and needs a follow-up email.",
   },
   {
     id: "autoscale",
@@ -82,7 +82,7 @@ export const day10Quiz: Question[] = [
       {
         id: "d",
         text: "The database fails over, so orders are lost",
-        why: "A multi-zone database fails over to a replica in seconds, and queued orders wait rather than vanish.",
+        why: "A multi-zone database usually fails over to a replica within a minute or two, and queued orders wait rather than vanish.",
       },
     ],
     correct: "b",

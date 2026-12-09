@@ -6,7 +6,7 @@ export const day08Quiz: Question[] = [
     id: "littles-law",
     kind: "estimate",
     prompt:
-      "Product pages arrive at 1,500 a second. Recommendations hang and never answer, so every page holds its thread until the load balancer cuts it off at 30 seconds. How many threads are busy at once?",
+      "Product pages arrive at 1,500 a second. Recommendations hang and never answer, so every page holds its thread until the server's own 30-second request timeout kills it. How many threads are busy at once?",
     unit: "threads",
     answer: 1500 * 30,
     tolerance: 0.15,
@@ -76,7 +76,7 @@ export const day08Quiz: Question[] = [
       {
         id: "c",
         text: "The breaker opens after the first 30-second hang and pages recover",
-        why: "The load balancer cutting the page off isn't an error from recommendations: the call never failed, so the breaker counted nothing.",
+        why: "The server killing the page at 30 s isn't an error from recommendations: the call never failed, so the breaker counted nothing.",
       },
       {
         id: "d",

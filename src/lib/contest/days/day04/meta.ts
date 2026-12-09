@@ -9,15 +9,15 @@ export const day04Meta: DayMeta = {
       "Logins are calm again, thank you — and the corporate office never noticed a thing. Now my queue has a new kind of ticket: customers place an order, open “My orders”, and it isn't there. Most of them order again, so we're refunding duplicates too. It started when we moved reads to the new replicas last week. The holiday sale opens at 9:10 today, so please sort it out before then.",
   },
   brief:
-    "Sleighbell's database has one primary that takes every write and replicas that copy it a few seconds behind. Reads are spread across the replicas to take load off the primary. Decide how many replicas to run and which reads must stay on the primary, so customers always see what they just did.",
+    "Sleighbell's database has one primary that takes every write and replicas that copy it, normally about 0.2 s behind and sometimes far more. Reads are spread across the replicas to take load off the primary. Decide how many replicas to run and which reads must stay on the primary, so customers always see what they just did.",
   doc: {
     intro:
-      "Sleighbell's database has one primary that takes every write and replicas that copy it a few seconds behind. Reads are spread across the replicas to take load off the primary. Decide how many replicas to run and which reads must stay on the primary, so customers always see what they just did.",
+      "Sleighbell's database has one primary that takes every write and replicas that copy it, normally about 0.2 s behind and sometimes far more. Reads are spread across the replicas to take load off the primary. Decide how many replicas to run and which reads must stay on the primary, so customers always see what they just did.",
     diagram: [
       { title: "Customers", subtitle: "order, then check", shape: "pill", edge: "HTTP" },
       { title: "App servers", subtitle: "route queries", edge: "writes" },
       { title: "Primary", subtitle: "every write", shape: "db", edge: "replicates" },
-      { title: "Replicas", subtitle: "a few seconds behind", shape: "db" },
+      { title: "Replicas", subtitle: "~0.2 s behind", shape: "db" },
     ],
     bullets: [
       "Replication is asynchronous: the primary confirms a write before the replicas have it.",

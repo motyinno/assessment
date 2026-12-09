@@ -64,7 +64,7 @@ export const day06Quiz: Question[] = [
       {
         id: "a",
         text: "So shoppers who failed together don't all retry at the same moment",
-        why: "Everyone who timed out at 9:15:03 would retry at 9:15:03.5, then 9:15:04.5… Random waits spread those waves into a steady trickle.",
+        why: "When a blip fails 40 calls at 9:15:00, all 40 would retry at 9:15:02, then the unlucky ones together at 9:15:06… Random waits spread each wave into a trickle.",
       },
       {
         id: "b",
