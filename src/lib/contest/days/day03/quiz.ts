@@ -17,14 +17,14 @@ export const day03Quiz: Question[] = [
   {
     id: "bucket",
     kind: "estimate",
-    prompt: "A token bucket holds up to 5 tokens and gains 10 tokens a minute, one every 6 seconds. It starts full. What's the most login attempts one address can make in the first minute?",
+    prompt: "A token bucket holds up to 5 tokens and gains one token every 6 seconds, the first at 6 s. It starts full. What's the most login attempts one address can make in the first 60 seconds, counting the token that arrives at exactly 60 s?",
     unit: "attempts",
     answer: 5 + 10,
     tolerance: 0.15,
     placeholder: "e.g. 8",
     helpers: [],
     explanation:
-      "The 5 saved tokens go at once, then 10 more arrive during the minute: 15. After that it settles to 10 a minute. The bucket size is the burst you forgive; the refill rate is the long-run limit.",
+      "The 5 saved tokens go at once, then tokens arrive at 6, 12, … 60 s: 10 more, so 15. After that it settles to 10 a minute. The bucket size is the burst you forgive; the refill rate is the long-run limit.",
   },
   {
     id: "counters",
@@ -49,7 +49,7 @@ export const day03Quiz: Question[] = [
       {
         id: "d",
         text: "None, because a bot can't reach more than one server",
-        why: "A bot opens new connections freely, and round robin sends them everywhere.",
+        why: "Round robin works per request, so a bot's attempts go to every server in turn whatever connections it uses.",
       },
     ],
     correct: "b",
@@ -118,22 +118,22 @@ export const day03Quiz: Question[] = [
       },
       {
         id: "b",
-        text: "Limit attempts per account and check new passwords against known leaks",
-        why: "Credential stuffing tries many accounts, so per-account limits slow it down, and rejecting already-leaked passwords removes the pairs bots are trying.",
+        text: "Limit attempts per account",
+        why: "Credential stuffing tries each leaked pair about once per account, so a per-account counter never fills up. It helps against guessing many passwords for one account, which is a different attack.",
       },
       {
         id: "c",
-        text: "Block every address that ever failed a login",
-        why: "Home addresses are shared and reassigned. You'd block real customers, and the bots move on to fresh addresses.",
+        text: "Check logins against breach lists and ask for a second factor when one looks risky",
+        why: "The pairs bots try come from breaches, so a match is a strong signal. Stepping up to MFA, or forcing a reset, stops the login even when the password is right, whatever address it comes from.",
       },
       {
         id: "d",
-        text: "Make the password hash faster so the servers can keep up",
-        why: "The servers survive, but every leaked password becomes easier to crack and the bots get their guesses checked quicker.",
+        text: "Block every address that ever failed a login",
+        why: "Home addresses are shared and reassigned. You'd block real customers, and the bots move on to fresh addresses.",
       },
     ],
-    correct: "b",
+    correct: "c",
     explanation:
-      "Per-address limits stop the cheap version of the attack. Against spread-out bots you add signals that don't depend on the address: per-account limits, breached-password checks, device fingerprints and second factors for risky logins.",
+      "Per-address limits stop the cheap version of the attack. Against spread-out bots you add signals that don't depend on the address: breached-credential checks at login, device and bot signals, and a second factor for risky logins. Per-account limits still matter, but against password guessing, not stuffing.",
   },
 ];

@@ -48,14 +48,14 @@ export const day05Quiz: Question[] = [
     id: "duplicates",
     kind: "estimate",
     prompt:
-      "Your queue delivers at least once: 0.1% of pushes get retried after a sender crashes mid-batch, and the provider sends them again. How many users of the 3,000,000 get the deal twice?",
+      "Your queue delivers at least once: after sender crashes mid-batch, 0.1% of the campaign's pushes are delivered twice. How many of the 3,000,000 users get the deal twice?",
     unit: "users",
     answer: 3_000_000 * 0.001,
     tolerance: 0.1,
     placeholder: "e.g. 500",
     helpers: [{ label: "percent → share", op: "÷", value: 100 }],
     explanation:
-      "0.1% of 3 million is 3,000 people with a double buzz. A small share is still a big number at this scale — which is why senders pass a dedupe key, like campaign id + user id, that the provider or your own store can check.",
+      "0.1% of 3 million is 3,000 people with a double buzz. A small share is still a big number at this scale — which is why senders check a dedupe key, like campaign id + user id, in their own store before sending. Push providers won't do it for you (FCM collapse keys only replace a push that hasn't been delivered yet, and APNs collapse ids replace what's on screen but the phone still buzzes again — neither stops a duplicate send), and a crash between the send and recording it can still slip a duplicate through.",
   },
   {
     id: "unsubscribed",
@@ -115,7 +115,7 @@ export const day05Quiz: Question[] = [
       {
         id: "a",
         text: "Send at 10:00 UTC to everyone",
-        why: "That's 2 a.m. in California and 6 p.m. in Tokyo. Not what Tom asked for.",
+        why: "That's 2 a.m. in California and 7 p.m. in Tokyo. Not what Tom asked for.",
       },
       {
         id: "b",

@@ -17,13 +17,15 @@ const DBS: Record<string, { label: string; writes: number; cost: number }> = {
 };
 const REDIS_COST = 150;
 const REDIS_FSYNC_S = 1;
+/** appendfsync everysec: a crash can lose about 1–2 s of writes. */
+const REDIS_LOSS_S = 2;
 
 const FLUSH_MS: Record<string, number> = { "250": 250, "1000": 1000, "5000": 5000, "30000": 30_000 };
 
 const LAG_LIMIT_S = 5;
 const LOCK_LIMIT_MS = 50;
 const DB_BUSY_LIMIT = 0.8;
-const LOSS_LIMIT_S = 1;
+const LOSS_LIMIT_S = 2;
 const BUDGET = 700;
 const LAG_CHART_CAP = 120;
 const LOCK_CHART_CAP = 500;
@@ -94,7 +96,7 @@ export const day09Build: BuildDef = {
       default: "sql",
       options: [
         { id: "sql", label: "Scores table", detail: "UPDATE the player's row, ORDER BY to read" },
-        { id: "redis", label: "Redis sorted set", detail: `ZINCRBY per catch, ZREVRANGE to read · ${money(REDIS_COST)}/mo` },
+        { id: "redis", label: "Redis sorted set", detail: `ZINCRBY per catch, ZRANGE … REV to read · ${money(REDIS_COST)}/mo` },
       ],
     },
     {
@@ -132,6 +134,7 @@ export const day09Build: BuildDef = {
     let maxLag = 0;
     let maxLock = 0;
     let maxDb = 0;
+    let maxQueuedS = 0;
 
     for (const t of timeline(MINUTES)) {
       const catches = catchesAt(t);
@@ -148,7 +151,10 @@ export const day09Build: BuildDef = {
       const share = Math.min(1, ROW_RPS / hotRow, db.writes / dbWrites);
       const capacity = catches * share;
       backlog = Math.max(0, backlog + (catches - capacity) * 60);
-      const lag = backlog / capacity + (mode === "buffer" ? flushMs / 1000 : 0);
+      // Writes waiting their turn sit in the app servers' memory, so a crash loses them too.
+      const queuedS = backlog / capacity;
+      const lag = queuedS + (mode === "buffer" ? flushMs / 1000 : 0);
+      maxQueuedS = Math.max(maxQueuedS, queuedS);
 
       maxLag = Math.max(maxLag, lag);
       maxLock = Math.max(maxLock, lockMs);
@@ -164,7 +170,7 @@ export const day09Build: BuildDef = {
     }
 
     const cost = monthlyCost(c);
-    const lost = Math.max(mode === "buffer" ? flushMs / 1000 : 0, redis ? REDIS_FSYNC_S : 0);
+    const lost = Math.max(maxQueuedS + (mode === "buffer" ? flushMs / 1000 : 0), redis ? REDIS_LOSS_S : 0);
     const checks = [
       {
         id: "lag",
@@ -188,7 +194,7 @@ export const day09Build: BuildDef = {
         id: "loss",
         label: `A crash loses at most ${LOSS_LIMIT_S} s of catches`,
         pass: lost <= LOSS_LIMIT_S,
-        detail: lost ? `up to ${round(lost, 2)} s lost` : "nothing lost",
+        detail: lost > LAG_CHART_CAP ? `over ${LAG_CHART_CAP} s of catches lost` : lost ? `up to ${round(lost, 2)} s lost` : "nothing lost",
       },
       {
         id: "budget",
@@ -209,12 +215,12 @@ export const day09Build: BuildDef = {
   spec: {
     know: [
       `Catches come in at ${BASE_RPS.toLocaleString("en-US")} a second before noon, climb to ${PEAK_RPS.toLocaleString("en-US")} a second within ${SPIKE.rise} minutes of the opening, hold for ${SPIKE.hold} minutes and ease off over ${SPIKE.fall}.`,
-      "Every catch adds one to the team total and one to the player's score. The total lives in Postgres.",
+      "Every catch adds one to the team total and one to the player's score. Postgres is the record prizes are paid on.",
       `An UPDATE holds its row lock for ${ROW_LOCK_MS} ms, so one row takes at most ${ROW_RPS} updates a second. Waits grow like a queue as it fills up.`,
       `A sharded counter sends each catch to one of N rows at random. A buffer adds catches up in memory on each of the ${APP_SERVERS} app servers and writes one sum per flush.`,
       `The standard database takes ${DBS.standard.writes.toLocaleString("en-US")} writes a second (${money(DBS.standard.cost)}/mo), the large one ${DBS.large.writes.toLocaleString("en-US")} (${money(DBS.large.cost)}/mo).`,
-      `With a scores table every catch is also an UPDATE of the player's row. A Redis sorted set (${money(REDIS_COST)}/mo) takes the scores off Postgres and writes its log to disk every ${REDIS_FSYNC_S} s.`,
-      "Writes that don't fit wait in line; the total is behind by that line plus, for a buffer, one flush interval. A crash loses whatever was still in memory.",
+      `With a scores table every catch is also an UPDATE of the player's row. A Redis sorted set (${money(REDIS_COST)}/mo) takes the per-catch score updates off Postgres; scores are copied from Redis into Postgres in one batch a minute (too few writes to matter), so Postgres stays the record. Redis writes its log to disk every ${REDIS_FSYNC_S} s, so a crash can lose about 1–${REDIS_LOSS_S} s of scores.`,
+      "Writes that don't fit wait in line in the app servers' memory; the total is behind by that line plus, for a buffer, one flush interval. A crash loses whatever was still in memory: the waiting line and the unflushed buffer.",
     ],
     pass: [
       `The team total is never more than ${LAG_LIMIT_S} s behind`,
@@ -232,7 +238,7 @@ export const day09Build: BuildDef = {
       {
         title: "Redis sorted sets",
         url: "https://redis.io/docs/latest/develop/data-types/sorted-sets/",
-        note: "ZINCRBY and ZREVRANGE: a live leaderboard in two commands.",
+        note: "ZINCRBY and ZRANGE … REV (formerly ZREVRANGE): a live leaderboard in two commands.",
       },
     ],
   },

@@ -17,14 +17,14 @@ export const day02Quiz: Question[] = [
   {
     id: "rate",
     kind: "estimate",
-    prompt: "Links are opened 50,000,000 times a day. What is the average number of redirects per second?",
+    prompt: "Links are opened 500,000,000 times a day. What is the average number of redirects per second?",
     unit: "/s",
-    answer: 50_000_000 / 86_400,
+    answer: 500_000_000 / 86_400,
     tolerance: 0.15,
-    placeholder: "e.g. 100",
+    placeholder: "e.g. 1000",
     helpers: [{ label: "day → seconds", op: "÷", value: 86_400, display: "86,400" }],
     explanation:
-      "50M ÷ 86,400 ≈ 580 a second. Traffic isn't flat, though: plan for peaks several times the average, and a viral link can bring ten times more in minutes.",
+      "500M ÷ 86,400 ≈ 5,800 a second. Traffic isn't flat, though: plan for peaks several times the average, and a viral link can bring ten times more in minutes.",
   },
   {
     id: "redirect",
@@ -74,7 +74,7 @@ export const day02Quiz: Question[] = [
       {
         id: "c",
         text: "7 random base-62 characters, retried on the rare collision",
-        why: "62⁷ is about 3.5 trillion codes, so with 100M links a clash is roughly 1 in 35,000 and a unique index catches it. Codes are short and not guessable.",
+        why: "62⁷ is about 3.5 trillion codes, so with 100M links a clash is roughly 1 in 35,000 and a unique index catches it. Codes are short and hard to guess one at a time, though about 1 random guess in 35,000 still hits a real link, so lookups need rate limiting too (day 3).",
       },
       {
         id: "d",
@@ -84,7 +84,7 @@ export const day02Quiz: Question[] = [
     ],
     correct: "c",
     explanation:
-      "Short, unguessable and cheap to check: random codes with a unique constraint are the usual choice. A counter is fine when the links are public and you want the shortest codes possible.",
+      "Short, hard to guess and cheap to check: random codes with a unique constraint are the usual choice. A counter is fine when the links are public and you want the shortest codes possible.",
   },
   {
     id: "terms",
@@ -109,17 +109,17 @@ export const day02Quiz: Question[] = [
   {
     id: "hot-key",
     kind: "choice",
-    prompt: "One link gets 2,000 clicks a second, and all of them land on the same cache node. What helps the most?",
+    prompt: "A celebrity shares one link and it gets 200,000 clicks a second. Every lookup lands on the same cache node, which tops out around 100,000 operations a second. What helps the most?",
     options: [
       {
         id: "a",
-        text: "Add more cache nodes",
+        text: "Add more cache shards (nodes in the cluster)",
         why: "The key still hashes to one node, so that node stays just as busy while the new ones sit idle.",
       },
       {
         id: "b",
         text: "Keep a tiny copy of the hottest keys in each API server's memory for a few seconds",
-        why: "A few seconds of local caching turns 2,000 lookups a second into one per server per few seconds, and a short expiry keeps edits nearly fresh.",
+        why: "A few seconds of local caching turns 200,000 lookups a second into one per API server every few seconds, and a short expiry keeps edits nearly fresh.",
       },
       {
         id: "c",
@@ -129,11 +129,11 @@ export const day02Quiz: Question[] = [
       {
         id: "d",
         text: "Move the link to its own database",
-        why: "The database isn't the bottleneck here: the single cache node is.",
+        why: "The database isn't the bottleneck here: the single cache node's CPU and network are.",
       },
     ],
     correct: "b",
     explanation:
-      "Hot keys defeat sharding because one key lives in one place. A short-lived local copy (or replicating the key with a random suffix) spreads the load; that's why a small in-process cache in front of a shared one is so common.",
+      "Hot keys defeat sharding because one key lives in one place. A short-lived local copy, cache replicas, or several copies of the key (link#1 … link#8, read at random) spread the load; that's why a small in-process cache in front of a shared one is so common.",
   },
 ];

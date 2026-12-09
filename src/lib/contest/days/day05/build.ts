@@ -135,10 +135,16 @@ export const day05Build: BuildDef = {
         const drained = Math.min(backlog, campaignRate * 60);
         sendSeconds = campaignRate > 0 ? drained / campaignRate : 0;
         backlog -= drained;
-        if (backlog <= 0 && doneAt === null) doneAt = t + sendSeconds / 60;
       }
-      // Bursts above the limit come back as 429s — about half the time spent sending.
-      if (peak > PROVIDER_LIMIT) rejected += ((peak - PROVIDER_LIMIT) * sendSeconds) / 2;
+      // Bursts above the limit come back as 429s — about half the time spent
+      // sending. The senders back off and re-queue them: nothing is lost, but
+      // each one costs another trip through the queue.
+      if (peak > PROVIDER_LIMIT) {
+        const bounced = ((peak - PROVIDER_LIMIT) * sendSeconds) / 2;
+        rejected += bounced;
+        backlog += bounced;
+      }
+      if (sending && backlog <= 0 && doneAt === null) doneAt = t + sendSeconds / 60;
 
       maxTrans = Math.max(maxTrans, transDelay);
       maxRate = Math.max(maxRate, peak);
@@ -171,7 +177,7 @@ export const day05Build: BuildDef = {
         id: "throttled",
         label: "The provider never answers 429",
         pass: rejected < 1,
-        detail: rejected < 1 ? `peak ${round(maxRate).toLocaleString("en-US")}/s` : `${round(rejected).toLocaleString("en-US")} pushes rejected`,
+        detail: rejected < 1 ? `peak ${round(maxRate).toLocaleString("en-US")}/s` : `${round(rejected).toLocaleString("en-US")} pushes bounced and re-sent`,
       },
       {
         id: "budget",
@@ -187,15 +193,16 @@ export const day05Build: BuildDef = {
       "A password reset joins the line behind millions of campaign pushes. Faster senders shorten the line, but not to seconds. Urgent messages need a line of their own.",
     campaign: "The senders don't move 3 million pushes in 15 minutes. Work out the rate you need, then check what actually reaches the provider.",
     throttled:
-      "Something goes over 5,000 a second at the provider. Uncapped senders burst above their average, and the campaign isn't the only traffic there.",
+      "Something goes over 5,000 a second at the provider. Uncapped senders burst above their average, and the campaign isn't the only traffic there. Every bounced push has to be sent again.",
     budget: "Something is oversized. Look for the cheapest setup that still passes every other check.",
   },
   spec: {
     know: [
       `At 10:00 a fan-out job puts ${CAMPAIGN.toLocaleString("en-US")} campaign pushes in the queue at once. Password resets and order updates keep arriving at ${TRANS_RPS} a second all the time.`,
-      `The push provider accepts ${PROVIDER_LIMIT.toLocaleString("en-US")} pushes a second from your account. Anything above that, in any second, is answered with 429 and not delivered. Its limit counts every push, transactional ones included.`,
-      `A sender delivers ${SENDER_RPS.toLocaleString("en-US")} pushes a second on average for ${money(SENDER_COST)} a month. Without a cap it pulls batches and flushes them at once, so for seconds at a time it runs at ${BURST}× its average. About half the time spent above the limit comes back as 429s.`,
+      `The push provider accepts ${PROVIDER_LIMIT.toLocaleString("en-US")} pushes a second from your account. Anything above that, in any second, is answered with 429. Its limit counts every push, transactional ones included.`,
+      `A sender delivers ${SENDER_RPS.toLocaleString("en-US")} pushes a second on average for ${money(SENDER_COST)} a month. Without a cap it pulls batches and flushes them at once, so for seconds at a time it runs at ${BURST}× its average. Senders are over the limit about half the time they're sending, and everything above the limit in those seconds comes back as 429. A 429 isn't a loss: the sender backs off and puts the push back in the queue, which wastes quota and time — and a provider that keeps seeing 429s may throttle the account harder.`,
       "A shared cap is a token bucket all senders draw from: in no second do they send more than the cap, together.",
+      "Here, in the two-queue mode, the cap covers only the bulk senders (with one shared queue the resets go through the same capped senders), so you leave room under the limit for resets yourself. A common real design is one limiter for all traffic that hands tokens to transactional pushes first; it teaches the same thing.",
       `One queue for everything costs ${money(QUEUE_COST)} a month; first in, first out, so a reset waits for everything queued before it. Keeping them apart costs two queues and one dedicated transactional sender (${money(2 * QUEUE_COST + SENDER_COST)} a month), which delivers a reset in ${TRANS_SENDER_MS} ms and sends outside the cap.`,
     ],
     pass: [

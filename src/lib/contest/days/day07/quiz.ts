@@ -6,14 +6,14 @@ export const day07Quiz: Question[] = [
     id: "backend-load",
     kind: "estimate",
     prompt:
-      "At the peak shoppers type 3,000 keystrokes a second. A 300 ms debounce sends 0.3 searches per keystroke, and the prefix cache answers 55% of searches. How many searches a second reach the search cluster?",
+      "At the peak shoppers type 3,000 keystrokes a second. A 150 ms debounce sends 0.5 searches per keystroke, and the prefix cache answers 55% of searches. How many searches a second reach the search cluster?",
     unit: "searches/s",
-    answer: 3000 * 0.3 * (1 - 0.55),
+    answer: 3000 * 0.5 * (1 - 0.55),
     tolerance: 0.1,
     placeholder: "e.g. 1000",
     helpers: [{ label: "percent → share", op: "÷", value: 100 }],
     explanation:
-      "3,000 × 0.3 = 900 searches, and 45% of those miss the cache: about 405 a second. Two cheap tricks in the browser and in front of the cluster cut the load more than sevenfold before you buy a single node.",
+      "3,000 × 0.5 = 1,500 searches, and 45% of those miss the cache: 675 a second. Two cheap tricks in the browser and in front of the cluster cut the load more than fourfold before you buy a single node.",
   },
   {
     id: "inverted",
@@ -43,20 +43,20 @@ export const day07Quiz: Question[] = [
     ],
     correct: "a",
     explanation:
-      "An inverted index maps each term to the documents that contain it, like the index at the back of a book. A query becomes a few lookups and list merges, no matter how big the catalog grows.",
+      "An inverted index maps each term to the documents that contain it, like the index at the back of a book. A query becomes a few lookups and list merges — far less than a scan, even though the lists grow with the catalog. For search as you type, the index also stores word prefixes (edge n-grams), so \"gif\" already finds \"gift\".",
   },
   {
     id: "size",
     kind: "estimate",
     prompt:
-      "Each of 2,000,000 products has about 500 bytes of searchable text, and the index takes about the same space as the text. The cluster keeps 3 copies of everything. How many GB is that?",
+      "Each of 2,000,000 products has about 500 bytes of searchable text, and the index (leaving aside the prefix n-grams) takes about the same space as the text. The cluster keeps 3 copies of everything. How many GB is that?",
     unit: "GB",
-    answer: (2_000_000 * 500 * 3) / 1e9,
+    answer: (2_000_000 * 500 * 2 * 3) / 1e9,
     tolerance: 0.15,
     placeholder: "e.g. 20",
     helpers: [{ label: "bytes → GB", op: "÷", value: 1e9, display: "10⁹" }],
     explanation:
-      "2M × 500 bytes = 1 GB, times 3 copies is 3 GB. The whole catalog's search index fits in one node's memory — you add nodes for throughput and safety, not for space.",
+      "2M × 500 bytes = 1 GB of text, plus about 1 GB of index, so 2 GB per copy. Three copies make 6 GB. Prefix n-grams can make the index 2–3× bigger, and it still fits comfortably on every node, so you add nodes for throughput and safety, not for space.",
   },
   {
     id: "sync",
@@ -81,12 +81,12 @@ export const day07Quiz: Question[] = [
       {
         id: "d",
         text: "Search queries the database for every result's price",
-        why: "Fresh, but each search now does 20 database lookups, which puts the load you just moved straight back.",
+        why: "A real option: one batched primary-key lookup for the 20 results is cheap and keeps prices exact. But filters like \"under $50\" still run on the index's copy of the price, so the index has to stay in sync anyway.",
       },
     ],
     correct: "c",
     explanation:
-      "Treat the database as the source of truth and the index as a copy fed from its change log. Dual writes drift apart; a change stream catches up after any hiccup.",
+      "Treat the database as the source of truth and the index as a copy fed from its change log. Dual writes drift apart; a change stream catches up after any hiccup. Fetching the displayed price by id on top of that is a common extra safety net.",
   },
   {
     id: "typos",

@@ -22,13 +22,13 @@ export const day08Meta: DayMeta = {
       "A page holds one thread from the moment it starts until recommendations answer.",
       "Threads in use = pages per second × seconds each page holds a thread (Little's law).",
       "Healthy recommendations answer in 60 ms, 13% take 250 ms and 3% stall for 1.5 s.",
-      "From 9:20 to 9:45 every recommendations call hangs for 30 seconds.",
+      "From 9:20 to 9:45 recommendations calls never answer; the product page server kills any request still running after 30 seconds.",
     ],
     facts: [
       { label: "Product pages", value: "1,500 / s" },
       { label: "Own work per page", value: "80 ms" },
       { label: "Threads per server", value: "200" },
-      { label: "Hung call", value: "30 s" },
+      { label: "Server request timeout", value: "30 s" },
     ],
   },
 };

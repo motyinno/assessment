@@ -46,7 +46,8 @@ function monthlyCost(c: BuildChoices): number {
 /** What one minute of product pages looks like: shares of pages and how long each kind holds a thread. */
 function minute(t: number, timeout: number, breaker: boolean, cached: boolean) {
   const down = t >= OUTAGE.start && t < OUTAGE.end;
-  // A breaker only opens on failures, and a call with no timeout never fails — it just hangs.
+  // A hung call never answers and never errors. A breaker only opens on failures, and without a
+  // timeout on the call no failure ever happens: the server's own 30 s request timeout kills the page instead.
   const canTrip = breaker && Number.isFinite(timeout);
   // Open for the whole outage; after recovery the next trial call (within 30 s) closes it.
   const skipped = canTrip ? (down ? 1 : t === OUTAGE.end ? PROBE_S / 60 : 0) : 0;
@@ -74,7 +75,7 @@ function minute(t: number, timeout: number, breaker: boolean, cached: boolean) {
 export const day08Build: BuildDef = {
   title: "Keep product pages up",
   story:
-    "It's 9:00 on the last big shopping day before Christmas and every product page calls the recommendations service. At 9:20 that service starts hanging: calls take 30 seconds, until it comes back at 9:45. Keep pages fast and never empty, without buying your way out.",
+    "It's 9:00 on the last big shopping day before Christmas and every product page calls the recommendations service. At 9:20 that service starts hanging: calls never answer, until it comes back at 9:45. Keep pages fast and never empty, without buying your way out.",
   startClock: "9:00",
   event: { t: OUTAGE.start, label: "Recommendations hang" },
   budget: BUDGET,
@@ -238,9 +239,9 @@ export const day08Build: BuildDef = {
     know: [
       `Product pages come in at ${PAGES_RPS} a second all morning. Each one does ${BASE_MS} ms of its own work and then waits for recommendations, holding one thread the whole time.`,
       `Healthy recommendations answer in ${RECS_HEALTHY[0].ms} ms for ${RECS_HEALTHY[0].share * 100}% of calls and ${RECS_HEALTHY[1].ms} ms for ${RECS_HEALTHY[1].share * 100}%; the other ${RECS_HEALTHY[2].share * 100}% stall for ${RECS_HEALTHY[2].ms / 1000} s on a GC pause.`,
-      `From 9:20 to 9:45 every recommendations call hangs for ${HANG_MS / 1000} seconds before it fails.`,
-      `A timeout ends the wait early; the call then counts as failed. With no timeout a hanging call is not a failure, just slow.`,
-      `The circuit breaker opens within a second once most calls fail and then skips recommendations. Every ${PROBE_S} s it lets one trial call through and closes when that call succeeds.`,
+      `From 9:20 to 9:45 every recommendations call hangs: the connection stays open and no answer or error ever comes back.`,
+      `A timeout ends the wait and counts as a failed call. With no timeout nothing ever fails: the page holds its thread until the server's own request timeout kills the handler at ${HANG_MS / 1000} s, which frees the thread but is not an error from recommendations, so the breaker sees none.`,
+      `The circuit breaker opens within a second once most calls fail and then skips recommendations (the sub-second pile-up before it trips is ignored). Every ${PROBE_S} s it lets one trial call through and closes when that call succeeds.`,
       `A skipped or failed call shows cached bestsellers if you have the fallback (${FALLBACK_MS} ms, ${money(CACHE_COST)} a month), or no block at all.`,
       `A server has ${THREADS} threads and costs ${money(SERVER_COST)} a month. Threads in use = pages a second × seconds each page holds a thread, averaged over each minute. Pages beyond the pool fail.`,
     ],

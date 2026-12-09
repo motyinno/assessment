@@ -17,19 +17,19 @@ export const day04Quiz: Question[] = [
   {
     id: "lag",
     kind: "estimate",
-    prompt: "Replica lag is 0.4 s plus 12 ms for every order per second. At the sale's peak, customers place 300 orders a second. How many seconds behind are the replicas?",
-    unit: "s",
-    answer: 0.4 + 0.012 * 300,
+    prompt: "During a lag spike, replicas are 20 s behind, and customers place 300 orders a second. Until a replica has a customer's order, their reads go to the primary: on average 1 read right after ordering plus 1 for every 10 s they wait. How many reads a second does that send to the primary?",
+    unit: "reads/s",
+    answer: 300 * (1 + 20 / 10),
     tolerance: 0.15,
-    placeholder: "e.g. 1",
-    helpers: [{ label: "ms → seconds", op: "÷", value: 1000 }],
+    placeholder: "e.g. 500",
+    helpers: [],
     explanation:
-      "0.4 + 0.012 × 300 = 4 seconds, against 1.6 s on a normal day. A read-your-writes window tuned on a quiet day breaks on the busiest one.",
+      "Each order brings 1 + 20 ÷ 10 = 3 reads, × 300 orders = 900 a second. On a normal day, with 0.2 s of lag, it's barely 300. That's why waiting for the replica beats a fixed window: you pay for the lag only while it's there.",
   },
   {
     id: "what-lag",
     kind: "choice",
-    prompt: "A customer places an order, and a second later “My orders” doesn't show it. The replica is healthy. What happened?",
+    prompt: "During the 9:20 bulk price update, a customer places an order, and a second later “My orders” doesn't show it. The replicas are up and replaying normally, just 15 s behind. What happened?",
     options: [
       {
         id: "a",
@@ -39,12 +39,12 @@ export const day04Quiz: Question[] = [
       {
         id: "b",
         text: "The read went to a replica that hasn't applied the write yet",
-        why: "Asynchronous replicas copy writes after the primary confirms them. For a few seconds the replica is an older version of the truth.",
+        why: "Asynchronous replicas copy writes after the primary confirms them. Right now they're 15 s behind, so for those 15 s the replica is an older version of the truth.",
       },
       {
         id: "c",
         text: "The browser cached the old page",
-        why: "Possible in general, but the description says the replica serves the old data, and caching wouldn't depend on the sale's load.",
+        why: "The page wasn't cached: it was read fresh, from a replica that is 15 s behind. A cached page would also look stale on quiet days, not only during the bulk update.",
       },
       {
         id: "d",
@@ -54,7 +54,7 @@ export const day04Quiz: Question[] = [
     ],
     correct: "b",
     explanation:
-      "That's replication lag. The usual fix is read-your-writes: for a short time after a user writes, read their own data from the primary, or wait until the replica has caught up to that write's position.",
+      "That's replication lag. The fix is read-your-writes: remember the log position of the user's last write (an LSN or GTID) and read their data from a replica only once it has replayed that far, otherwise from the primary. A fixed “primary for N seconds” window is a cheaper guess that fails whenever lag spikes past N.",
   },
   {
     id: "failover",
@@ -69,7 +69,7 @@ export const day04Quiz: Question[] = [
       {
         id: "b",
         text: "They're lost, even though customers were told the order went through",
-        why: "With async replication, a confirmed write can exist only on the primary. Losing it loses the write: the recovery point objective is the lag.",
+        why: "With async replication, a confirmed write can exist only on the primary. Losing it loses the write: the data you lose — your effective recovery point — is the lag.",
       },
       {
         id: "c",
@@ -98,8 +98,8 @@ export const day04Quiz: Question[] = [
       },
       {
         id: "b",
-        text: "WHERE created_at < the last one you showed, LIMIT 20",
-        why: "With an index on (customer, created_at) the database jumps straight to the spot. Page 500 costs the same as page 1.",
+        text: "WHERE (created_at, id) < (the last ones you showed), LIMIT 20",
+        why: "With an index on (customer, created_at, id) the database jumps straight to the spot, so page 500 costs the same as page 1. The id breaks ties between orders placed in the same instant.",
       },
       {
         id: "c",
@@ -114,7 +114,7 @@ export const day04Quiz: Question[] = [
     ],
     correct: "b",
     explanation:
-      "Cursor (keyset) pagination uses an index to start where the last page ended. It also doesn't skip or repeat rows when new orders arrive while someone is scrolling.",
+      "Cursor (keyset) pagination uses an index to start where the last page ended. Sorting on a unique key, (created_at, id) rather than created_at alone, keeps it from skipping or repeating orders that share a timestamp, and new orders arriving at the top don't shift the pages someone is scrolling through.",
   },
   {
     id: "parts",

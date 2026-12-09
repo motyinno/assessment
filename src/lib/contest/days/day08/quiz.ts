@@ -6,7 +6,7 @@ export const day08Quiz: Question[] = [
     id: "littles-law",
     kind: "estimate",
     prompt:
-      "Product pages arrive at 1,500 a second. Recommendations hang, so every page holds its thread for 30 seconds. How many threads are busy at once?",
+      "Product pages arrive at 1,500 a second. Recommendations hang and never answer, so every page holds its thread until the server's own 30-second request timeout kills it. How many threads are busy at once?",
     unit: "threads",
     answer: 1500 * 30,
     tolerance: 0.15,
@@ -61,7 +61,7 @@ export const day08Quiz: Question[] = [
   {
     id: "no-timeout-breaker",
     kind: "choice",
-    prompt: "You turn on a circuit breaker but leave the call with no timeout. Recommendations start hanging. What happens?",
+    prompt: "You turn on a circuit breaker but leave the call with no timeout. The server's own 30-second request timeout kills the page, but it doesn't cancel the outgoing call or report it as failed. Recommendations start hanging. What happens?",
     options: [
       {
         id: "a",
@@ -70,13 +70,13 @@ export const day08Quiz: Question[] = [
       },
       {
         id: "b",
-        text: "Nothing changes: threads still pile up and pages fail",
-        why: "Right. The timeout is what turns a hang into a failure the breaker can count. The two only work together.",
+        text: "Threads pile up; the breaker never sees a failure",
+        why: "Right. A hung call never returns an error, so a failure-counting breaker stays closed. The timeout is what turns a hang into a failure it can count.",
       },
       {
         id: "c",
         text: "The breaker opens after the first 30-second hang and pages recover",
-        why: "By then 45,000 pages are already waiting, and a hanging call often isn't recorded as a failure at all.",
+        why: "Killing the page doesn't cancel the call or mark it failed, so the breaker counts nothing. (Where a request timeout does cancel the call as an error, a breaker could open after the first 30 s — by then 45,000 threads are already stuck.)",
       },
       {
         id: "d",
@@ -86,7 +86,7 @@ export const day08Quiz: Question[] = [
     ],
     correct: "b",
     explanation:
-      "Timeouts come first: they bound how long anything waits and produce the failures that breakers, retries and fallbacks react to.",
+      "Timeouts come first: they bound how long anything waits and produce the failures that breakers, retries and fallbacks react to. Some breakers (Resilience4j, for one) can also trip on a share of slow calls — but calls already in flight still hold their threads until something times them out.",
   },
   {
     id: "readiness",

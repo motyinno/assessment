@@ -21,7 +21,7 @@ export const day03Meta: DayMeta = {
     ],
     bullets: [
       "Passwords are hashed with a deliberately slow function, so every check costs about 100 ms of CPU.",
-      "Credential stuffing uses real leaked pairs: each guess has a fair chance of working, so the number of guesses matters.",
+      "Credential stuffing uses real leaked pairs: roughly 0.1–2% of them work, so at thousands of guesses a second the volume is what hurts.",
       "Some real customers share one address: offices, schools, mobile carriers behind NAT.",
     ],
     facts: [
