@@ -113,7 +113,7 @@ export const day02Quiz: Question[] = [
     options: [
       {
         id: "a",
-        text: "Add more cache nodes",
+        text: "Add more cache shards (nodes in the cluster)",
         why: "The key still hashes to one node, so that node stays just as busy while the new ones sit idle.",
       },
       {

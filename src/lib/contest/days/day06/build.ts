@@ -81,7 +81,7 @@ export const day06Build: BuildDef = {
       label: "Timeout per call",
       default: "none",
       options: [
-        { id: "none", label: "None", detail: "the HTTP client's default — many clients never time out" },
+        { id: "none", label: "None", detail: "the HTTP client's default — many never time out, or wait minutes" },
         ...TIMEOUTS.map((s) => ({ id: String(s), label: `${s} s`, detail: "then give up on this attempt" })),
       ],
     },
@@ -223,7 +223,7 @@ export const day06Build: BuildDef = {
       "A payment whose every attempt timed out is pending: the card may well be charged, and the provider's webhook or a status check settles it later. The checkout shows \"confirming your payment\" instead of a result. With no timeout at all a hung call is never retried and the shopper waits forever.",
       `Exponential backoff waits ${BACKOFF_BASE_S} s before the first retry and doubles each time. Full jitter waits a random time between 0 and that.`,
       `At 9:15 the slowdown starts with a blip that resets every open connection: ${BLIP_CALLS} calls fail at the same instant. Their retries arrive together — right away, or all after the same backoff — and land in one second, on top of the normal ${PAY_RPS}. Full jitter spreads them over the ${BACKOFF_BASE_S} s window. Load is counted in the busiest second. (A real fleet would see thousands of calls fail together; ${BLIP_CALLS} keeps the chart readable.)`,
-      `Timeouts run from 1 to 5 s, or there is none (many HTTP clients — fetch, axios, Go's http.Client — never time out by default). The longest wait is a shopper whose every attempt runs to its timeout, plus the longest backoff between them. The checkout service costs ${money(SERVICE_COST)} a month, the key store ${money(KEY_STORE_COST)}.`,
+      `Timeouts run from 1 to 5 s, or there is none (many HTTP clients — axios, Go's http.Client — never time out by default, and Node's fetch waits about 5 minutes). The longest wait is a shopper whose every attempt runs to its timeout, plus the longest backoff between them. The checkout service costs ${money(SERVICE_COST)} a month, the key store ${money(KEY_STORE_COST)}.`,
     ],
     pass: [
       "Nobody is charged twice",

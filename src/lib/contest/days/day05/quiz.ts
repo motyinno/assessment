@@ -55,7 +55,7 @@ export const day05Quiz: Question[] = [
     placeholder: "e.g. 500",
     helpers: [{ label: "percent → share", op: "÷", value: 100 }],
     explanation:
-      "0.1% of 3 million is 3,000 people with a double buzz. A small share is still a big number at this scale — which is why senders check a dedupe key, like campaign id + user id, in their own store before sending. Push providers won't do it for you (collapse keys only replace a push that hasn't been delivered yet), and a crash between the send and recording it can still slip a duplicate through.",
+      "0.1% of 3 million is 3,000 people with a double buzz. A small share is still a big number at this scale — which is why senders check a dedupe key, like campaign id + user id, in their own store before sending. Push providers won't do it for you (FCM collapse keys only replace a push that hasn't been delivered yet, and APNs collapse ids replace what's on screen but the phone still buzzes again — neither stops a duplicate send), and a crash between the send and recording it can still slip a duplicate through.",
   },
   {
     id: "unsubscribed",
