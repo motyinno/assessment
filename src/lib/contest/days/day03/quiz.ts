@@ -118,22 +118,22 @@ export const day03Quiz: Question[] = [
       },
       {
         id: "b",
-        text: "Limit attempts per account and check new passwords against known leaks",
-        why: "Credential stuffing tries many accounts, so per-account limits slow it down, and rejecting already-leaked passwords removes the pairs bots are trying.",
+        text: "Limit attempts per account",
+        why: "Credential stuffing tries each leaked pair about once per account, so a per-account counter never fills up. It helps against guessing many passwords for one account, which is a different attack.",
       },
       {
         id: "c",
-        text: "Block every address that ever failed a login",
-        why: "Home addresses are shared and reassigned. You'd block real customers, and the bots move on to fresh addresses.",
+        text: "Check logins against breach lists and ask for a second factor when one looks risky",
+        why: "The pairs bots try come from breaches, so a match is a strong signal. Stepping up to MFA, or forcing a reset, stops the login even when the password is right, whatever address it comes from.",
       },
       {
         id: "d",
-        text: "Make the password hash faster so the servers can keep up",
-        why: "The servers survive, but every leaked password becomes easier to crack and the bots get their guesses checked quicker.",
+        text: "Block every address that ever failed a login",
+        why: "Home addresses are shared and reassigned. You'd block real customers, and the bots move on to fresh addresses.",
       },
     ],
-    correct: "b",
+    correct: "c",
     explanation:
-      "Per-address limits stop the cheap version of the attack. Against spread-out bots you add signals that don't depend on the address: per-account limits, breached-password checks, device fingerprints and second factors for risky logins.",
+      "Per-address limits stop the cheap version of the attack. Against spread-out bots you add signals that don't depend on the address: breached-credential checks at login, device and bot signals, and a second factor for risky logins. Per-account limits still matter, but against password guessing, not stuffing.",
   },
 ];

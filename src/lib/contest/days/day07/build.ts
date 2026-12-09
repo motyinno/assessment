@@ -17,17 +17,18 @@ const NODE_RPS = 500;
 const NODE_MS = 20;
 const NODE_COST = 250;
 /** Share of a node's CPU spent making new documents searchable, by refresh interval in seconds. */
-const REFRESH: Record<string, number> = { "1": 0.6, "30": 0.05, "300": 0.01 };
+const REFRESH: Record<string, number> = { "1": 0.15, "30": 0.03, "300": 0.01 };
 
 const CACHE_HIT = 0.55;
 const CACHE_MS = 5;
-const CACHE_TTL_S = 30;
+const CACHE_TTL_S = 45;
 const CACHE_COST = 80;
 
-const LATENCY_LIMIT_MS = 150;
+/** From the last keystroke to results on screen: the debounce wait plus the server's answer. */
+const LATENCY_LIMIT_MS = 300;
 const BUSY_LIMIT = 0.75;
 const FRESH_LIMIT_S = 60;
-const BUDGET = 600;
+const BUDGET = 850;
 
 const keystrokesAt = (t: number) => BASE_KPS + (PEAK_KPS - BASE_KPS) * pulse(t, SURGE.start, SURGE.rise, SURGE.hold, SURGE.fall);
 
@@ -54,7 +55,7 @@ function staleness(c: BuildChoices): number {
 export const day07Build: BuildDef = {
   title: "Search as you type",
   story:
-    "Last-minute shoppers are typing \"gift for dad\" into the search box, and from 9:10 three times as many of them as usual. Results must show up within 150 ms of each request, the search backend needs headroom, and a changed price must show in results within a minute.",
+    "Last-minute shoppers are typing \"gift for dad\" into the search box, and from 9:10 three times as many of them as usual. Results must be on screen within 300 ms after a shopper stops typing, the search backend needs headroom, and a changed price must show in results within a minute.",
   startClock: "9:00",
   event: { t: SURGE.start, label: "Last-minute rush" },
   budget: BUDGET,
@@ -113,7 +114,7 @@ export const day07Build: BuildDef = {
     },
   ],
   series: [
-    { id: "latency", label: "Search response time", unit: "ms", threshold: LATENCY_LIMIT_MS, max: 600 },
+    { id: "latency", label: "Results after typing stops", unit: "ms", threshold: LATENCY_LIMIT_MS, max: 800 },
     { id: "busy", label: "Search backend busy", unit: "%", threshold: BUSY_LIMIT * 100, max: 100 },
     { id: "rps", label: "Searches reaching the backend", unit: "/s" },
   ],
@@ -143,8 +144,8 @@ export const day07Build: BuildDef = {
       const backend = requests * (cache ? 1 - CACHE_HIT : 1);
       const p = search ? pool(backend, nodeRps, nodes, NODE_MS) : pool(backend, SQL_RPS, 1, SQL_MS);
       dropped += p.dropped * 60;
-      // The slowest search is a cache miss.
-      const latency = p.served > 0 ? p.latencyMs : 0;
+      // The slowest result is a cache miss, shown after the debounce wait.
+      const latency = p.served > 0 ? Number(debounce) + p.latencyMs : 0;
       maxLatency = Math.max(maxLatency, latency);
       maxBusy = Math.max(maxBusy, p.busy);
       points.push({
@@ -162,7 +163,7 @@ export const day07Build: BuildDef = {
     const checks = [
       {
         id: "latency",
-        label: `Searches answer within ${LATENCY_LIMIT_MS} ms`,
+        label: `Results show within ${LATENCY_LIMIT_MS} ms after typing stops`,
         pass: maxLatency <= LATENCY_LIMIT_MS,
         detail: `slowest ${round(maxLatency)} ms`,
       },
@@ -189,7 +190,7 @@ export const day07Build: BuildDef = {
   },
   hints: {
     latency:
-      "Slow even at 9:00, with few shoppers? The query itself reads far too much. Slow only in the rush? The backend is too busy.",
+      "Slow even at 9:00, with few shoppers? Either the query itself reads far too much, or the search box waits too long before asking. Slow only in the rush? The backend is too busy.",
     busy: "Too many searches reach the backend. Count how many each shopper sends while typing, and how many have been asked a minute ago by someone else.",
     fresh: "A price change has to be indexed and then any cached result that holds the old price has to expire. Add up both waits.",
     budget: "Something is oversized. Look for the cheapest setup that still passes every other check.",
@@ -197,14 +198,14 @@ export const day07Build: BuildDef = {
   spec: {
     know: [
       `Shoppers type ${BASE_KPS.toLocaleString("en-US")} keystrokes a second into the search box. From 9:10 that climbs over 5 minutes to ${PEAK_KPS.toLocaleString("en-US")} a second, holds for 20 minutes and eases back over 5.`,
-      `Without debounce every keystroke sends a search. A 150 ms debounce sends ${DEBOUNCE["150"]} searches per keystroke, 300 ms sends ${DEBOUNCE["300"]}.`,
+      `Without debounce every keystroke sends a search. A 150 ms debounce sends ${DEBOUNCE["150"]} searches per keystroke, 300 ms sends ${DEBOUNCE["300"]}. The debounce is also a wait: the search goes out only that long after the last keystroke.`,
       `On the main database, LIKE '%q%' scans all 2 million products: it handles ${SQL_RPS} searches a second and answers in ${SQL_MS} ms when idle. It costs nothing extra.`,
-      `A search node handles ${NODE_RPS} searches a second and answers in ${NODE_MS} ms when idle, for ${money(NODE_COST)} a month. Making changes searchable uses part of its CPU: ${REFRESH["1"] * 100}% when refreshing every second, ${REFRESH["30"] * 100}% every 30 s, ${REFRESH["300"] * 100}% every 5 minutes. A changed price is searchable after one refresh interval.`,
+      `A search node handles ${NODE_RPS} searches a second and answers in ${NODE_MS} ms when idle, for ${money(NODE_COST)} a month. Making changes searchable uses part of its CPU at today's rate of price updates: ${REFRESH["1"] * 100}% when refreshing every second, ${REFRESH["30"] * 100}% every 30 s, ${REFRESH["300"] * 100}% every 5 minutes. A changed price is searchable after one refresh interval.`,
       `The prefix cache answers ${CACHE_HIT * 100}% of searches in ${CACHE_MS} ms and keeps each result for ${CACHE_TTL_S} s, so a cached price can be that much older. It costs ${money(CACHE_COST)} a month.`,
-      "Response time doubles at half busy and climbs steeply near full. Past full, extra searches are turned away. The slowest search is one the cache can't answer.",
+      "Response time barely moves at half busy, triples at 80% busy and climbs steeply after that. Past full, extra searches are turned away. Shoppers see results after the debounce wait plus the response time of a search the cache can't answer.",
     ],
     pass: [
-      `Searches answer within ${LATENCY_LIMIT_MS} ms`,
+      `Results show within ${LATENCY_LIMIT_MS} ms after typing stops`,
       `The search backend stays under ${BUSY_LIMIT * 100}% busy`,
       `A new price shows in results within ${FRESH_LIMIT_S} s`,
       `Stays within ${money(BUDGET)} a month`,

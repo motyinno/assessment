@@ -187,7 +187,8 @@ export const day01Build: BuildDef = {
     know: [
       `Uploads run at ${BASE_RPS} a second. From 9:10 they climb over 5 minutes to ${PEAK_RPS} a second, hold there for 15 minutes, then ease back over 10.`,
       `An API server that only stores the original handles ${API_ASYNC_RPS} uploads a second and answers in ${API_ASYNC_MS} ms when idle. Making the three thumbnails inline adds 400 ms of CPU, so it handles only ${API_SYNC_RPS} a second and answers in ${API_SYNC_MS} ms when idle. Either way it costs ${money(API_COST)} a month.`,
-      "Response time doubles at half busy and climbs steeply near full. Past full, extra uploads are turned away.",
+      "Response time stays close to the idle time until a pool is about 70% busy, then climbs steeply: 3× at 80%, about 8× at 90%. Past full, extra uploads are turned away.",
+      "Here the API receives every photo. In practice the browser often uploads the original straight to object storage with a presigned URL, and the API only records the metadata and queues the job; that takes the 2.5 MB bodies off the API servers entirely.",
       `A worker makes thumbnails for ${WORKER_RPS} images a second for ${money(WORKER_COST)} a month. The queue costs ${money(QUEUE_COST)} a month and keeps every job until a worker takes it.`,
       "A thumbnail's delay is how long its job waits in the queue.",
     ],

@@ -21,13 +21,13 @@ export const day04Meta: DayMeta = {
     ],
     bullets: [
       "Replication is asynchronous: the primary confirms a write before the replicas have it.",
-      "Lag grows when there are more writes to copy, which is exactly when the sale is busiest.",
+      "Healthy replicas trail by a fraction of a second, but a big transaction, a long query or an overloaded replica can put them seconds or minutes behind.",
       "Customers don't mind seeing someone else's stock count a few seconds late. They do mind their own order vanishing.",
     ],
     facts: [
       { label: "Page reads, peak", value: "4,000 / s" },
       { label: "Orders, peak", value: "300 / s" },
-      { label: "Replica lag", value: "1.6–4 s" },
+      { label: "Replica lag", value: "~0.2 s, spikes to 20 s" },
       { label: "Orders table", value: "50,000,000 rows" },
     ],
   },

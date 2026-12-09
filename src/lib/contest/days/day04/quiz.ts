@@ -17,14 +17,14 @@ export const day04Quiz: Question[] = [
   {
     id: "lag",
     kind: "estimate",
-    prompt: "Replica lag is 0.4 s plus 12 ms for every order per second. At the sale's peak, customers place 300 orders a second. How many seconds behind are the replicas?",
-    unit: "s",
-    answer: 0.4 + 0.012 * 300,
+    prompt: "During a lag spike, replicas are 20 s behind. Customers place 300 orders a second, and each customer opens their orders right away and then every 10 seconds. If their reads stay on the primary until a replica has their order, how many reads a second does that send to the primary?",
+    unit: "reads/s",
+    answer: 300 * (1 + 20 / 10),
     tolerance: 0.15,
-    placeholder: "e.g. 1",
-    helpers: [{ label: "ms → seconds", op: "÷", value: 1000 }],
+    placeholder: "e.g. 500",
+    helpers: [],
     explanation:
-      "0.4 + 0.012 × 300 = 4 seconds, against 1.6 s on a normal day. A read-your-writes window tuned on a quiet day breaks on the busiest one.",
+      "Each order brings 1 read right away plus 2 more during the 20 s: 3 reads, × 300 orders = 900 a second. On a normal day, with 0.2 s of lag, it's barely 300. That's why waiting for the replica beats a fixed window: you pay for the lag only while it's there.",
   },
   {
     id: "what-lag",
@@ -54,7 +54,7 @@ export const day04Quiz: Question[] = [
     ],
     correct: "b",
     explanation:
-      "That's replication lag. The usual fix is read-your-writes: for a short time after a user writes, read their own data from the primary, or wait until the replica has caught up to that write's position.",
+      "That's replication lag. The fix is read-your-writes: remember the log position of the user's last write (an LSN or GTID) and read their data from a replica only once it has replayed that far, otherwise from the primary. A fixed “primary for N seconds” window is a cheaper guess that fails whenever lag spikes past N.",
   },
   {
     id: "failover",
@@ -98,8 +98,8 @@ export const day04Quiz: Question[] = [
       },
       {
         id: "b",
-        text: "WHERE created_at < the last one you showed, LIMIT 20",
-        why: "With an index on (customer, created_at) the database jumps straight to the spot. Page 500 costs the same as page 1.",
+        text: "WHERE (created_at, id) < (the last ones you showed), LIMIT 20",
+        why: "With an index on (customer, created_at, id) the database jumps straight to the spot, so page 500 costs the same as page 1. The id breaks ties between orders placed in the same instant.",
       },
       {
         id: "c",
@@ -114,7 +114,7 @@ export const day04Quiz: Question[] = [
     ],
     correct: "b",
     explanation:
-      "Cursor (keyset) pagination uses an index to start where the last page ended. It also doesn't skip or repeat rows when new orders arrive while someone is scrolling.",
+      "Cursor (keyset) pagination uses an index to start where the last page ended. Sorting on a unique key, (created_at, id) rather than created_at alone, keeps it from skipping or repeating orders that share a timestamp, and new orders arriving at the top don't shift the pages someone is scrolling through.",
   },
   {
     id: "parts",

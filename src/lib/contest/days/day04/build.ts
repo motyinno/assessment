@@ -12,16 +12,18 @@ const PEAK_WRITES = 300;
 
 /** The primary's capacity, in units: a read costs 1, a write costs WRITE_UNITS. */
 const PRIMARY_UNITS = 3000;
-const WRITE_UNITS = 4;
+const WRITE_UNITS = 3;
 const PRIMARY_COST = 400;
 
 const REPLICA_READS = 1500;
 const REPLICA_COST = 250;
 const QUERY_MS = 4;
 
-/** Replication lag in seconds: a fixed part plus a part that grows with the write rate. */
-const LAG_BASE_S = 0.4;
-const LAG_PER_WRITE_S = 0.012;
+/** Healthy replicas trail by a fraction of a second. */
+const LAG_BASE_S = 0.2;
+/** At 9:20 a bulk price update commits on the primary; replaying it puts the replicas this far behind. */
+const LAG_SPIKE_S = 20;
+const BULK = { start: 20, rise: 1, hold: 4, fall: 5 };
 
 /** After ordering, a customer opens their orders right away, then about every 10 seconds. */
 const READ_EVERY_S = 10;
@@ -31,7 +33,7 @@ const APP_MS = 20;
 
 const PAGE_LIMIT_MS = 100;
 const BUSY_LIMIT = 0.7;
-const BUDGET = 1500;
+const BUDGET = 1650;
 
 const PIN = {
   "0": { seconds: 0, label: "Never" },
@@ -39,6 +41,7 @@ const PIN = {
   "5": { seconds: 5, label: "For 5 seconds" },
   "15": { seconds: 15, label: "For 15 seconds" },
   "60": { seconds: 60, label: "For a minute" },
+  caught: { seconds: NaN, label: "Until a replica has their write" },
   all: { seconds: Infinity, label: "Always" },
 } as const;
 type PinId = keyof typeof PIN;
@@ -51,7 +54,7 @@ function read(c: BuildChoices) {
   return { replicas, pin, pinS: PIN[pin].seconds };
 }
 
-const lagAt = (writes: number) => LAG_BASE_S + LAG_PER_WRITE_S * writes;
+const lagAt = (t: number) => LAG_BASE_S + LAG_SPIKE_S * pulse(t, BULK.start, BULK.rise, BULK.hold, BULK.fall);
 
 function monthlyCost(c: BuildChoices): number {
   return PRIMARY_COST + read(c).replicas * REPLICA_COST;
@@ -60,7 +63,7 @@ function monthlyCost(c: BuildChoices): number {
 export const day04Build: BuildDef = {
   title: "Show every order",
   story:
-    "At 9:10 the holiday sale opens: page reads climb from 1,500 to 4,000 a second and orders triple. The primary database can't serve it all, and replicas run a few seconds behind. Spread the reads, keep pages fast, and make sure nobody opens their orders and finds the new one missing.",
+    "At 9:10 the holiday sale opens: page reads climb from 1,500 to 4,000 a second and orders triple. The primary can't serve it all, so reads go to replicas, which usually trail by a fraction of a second. At 9:20 a bulk price update makes them fall far behind. Keep pages fast, and make sure nobody opens their orders and finds the new one missing.",
   startClock: "9:00",
   event: { t: SALE.start, label: "Sale opens" },
   budget: BUDGET,
@@ -87,14 +90,16 @@ export const day04Build: BuildDef = {
             ? "every read may go to a replica"
             : id === "all"
               ? "replicas get nothing"
-              : `that customer only, for ${PIN[id].seconds} s after their last write`,
+              : id === "caught"
+                ? "compare the replica's replay position with their last write's"
+                : `that customer only, for ${PIN[id].seconds} s after their last write`,
       })),
     },
   ],
   series: [
     { id: "page", label: "Page time", unit: "ms", threshold: PAGE_LIMIT_MS, max: 250 },
     { id: "primary", label: "Primary busy", unit: "%", threshold: BUSY_LIMIT * 100, max: 100 },
-    { id: "lag", label: "Replica lag", unit: "s", max: 6 },
+    { id: "lag", label: "Replica lag", unit: "s", max: 25 },
     { id: "missing", label: "New orders that look missing", unit: "/s", max: 350 },
   ],
   diagram(c) {
@@ -104,7 +109,9 @@ export const day04Build: BuildDef = {
         ? "all reads → primary"
         : r.pin === "0"
           ? "reads → replicas"
-          : `own reads → primary for ${r.pinS} s`;
+          : r.pin === "caught"
+            ? "own reads → primary until a replica has them"
+            : `own reads → primary for ${r.pinS} s`;
     const nodes = [
       { title: "Customers", subtitle: "order, then check", shape: "pill" as const, edge: "HTTP" },
       { title: "App servers", subtitle: route, edge: "writes" },
@@ -127,11 +134,13 @@ export const day04Build: BuildDef = {
       const k = pulse(t, SALE.start, SALE.rise, SALE.hold, SALE.fall);
       const reads = BASE_READS + (PEAK_READS - BASE_READS) * k;
       const writes = BASE_WRITES + (PEAK_WRITES - BASE_WRITES) * k;
-      const lag = lagAt(writes);
+      const lag = lagAt(t);
 
       // Reads that follow the customer's own write and fall inside the pin window.
+      // "caught" keeps them on the primary exactly as long as the lag; a fixed window, for its length.
+      const window = r.pin === "caught" ? lag : r.pinS;
       const pinned =
-        r.replicas === 0 || r.pinS === Infinity ? reads : r.pinS === 0 ? 0 : Math.min(reads, writes * (1 + r.pinS / READ_EVERY_S));
+        r.replicas === 0 || r.pin === "all" ? reads : window === 0 ? 0 : Math.min(reads, writes * (1 + window / READ_EVERY_S));
       const replicaReads = reads - pinned;
 
       const primary = pool(pinned + writes * WRITE_UNITS, PRIMARY_UNITS, 1, QUERY_MS);
@@ -141,7 +150,7 @@ export const day04Build: BuildDef = {
       const ms = (p: { latencyMs: number }) => (Number.isFinite(p.latencyMs) ? p.latencyMs : 1000);
       const queryMs = reads ? (pinned * ms(primary) + replicaReads * (replicas ? ms(replicas) : 0)) / reads : 0;
       const page = APP_MS + PAGE_QUERIES * queryMs;
-      const missing = r.replicas && r.pinS < lag ? writes : 0;
+      const missing = r.replicas && r.pin !== "all" && r.pin !== "caught" && r.pinS < lag ? writes : 0;
 
       maxPage = Math.max(maxPage, page);
       maxBusy = Math.max(maxBusy, primary.busy);
@@ -166,7 +175,9 @@ export const day04Build: BuildDef = {
         pass: missingTotal === 0,
         detail: !r.replicas || r.pin === "all"
           ? "every read goes to the primary"
-          : `replicas lag up to ${round(maxLag, 1)} s; ${r.pinS ? `own reads stay on the primary for ${r.pinS} s` : "own reads go straight to a replica"}`,
+          : r.pin === "caught"
+            ? `replicas lag up to ${round(maxLag, 1)} s; own reads wait for a replica that has the write`
+            : `replicas lag up to ${round(maxLag, 1)} s; ${r.pinS ? `own reads stay on the primary for ${r.pinS} s` : "own reads go straight to a replica"}`,
       },
       {
         id: "primary",
@@ -191,9 +202,9 @@ export const day04Build: BuildDef = {
   },
   hints: {
     missing:
-      "A replica shows a write only after the lag. Watch the lag chart: it grows with the write rate. Reads that follow a customer's own write need to wait out the worst lag, not the usual one.",
+      "A replica shows a write only after the lag. Watch the lag chart: a fixed window that covers the usual lag fails when the replicas fall behind, and one long enough for the worst case keeps far too many reads on the primary. Instead of guessing a time, check whether a replica actually has the write.",
     primary:
-      "Writes cost the primary four times what a read does. Every read you keep on the primary eats room the writes need: keep only the ones that must see fresh data.",
+      "Writes cost the primary three times what a read does. Every read you keep on the primary eats room the writes need: keep only the ones that must see fresh data.",
     page: "A page makes eight queries, and each one slows down as its database gets busy. Give the replicas some headroom.",
     budget: "Replicas cost money. Find how many the peak actually needs once only the right reads stay on the primary.",
   },
@@ -201,9 +212,10 @@ export const day04Build: BuildDef = {
     know: [
       `Pages read ${BASE_READS.toLocaleString("en-US")} times a second and customers place ${BASE_WRITES} orders a second. From 9:10 both climb over ${SALE.rise} minutes to ${PEAK_READS.toLocaleString("en-US")} reads and ${PEAK_WRITES} orders, hold ${SALE.hold} minutes, then ease off over ${SALE.fall}.`,
       `The primary takes every write. It has ${PRIMARY_UNITS.toLocaleString("en-US")} units a second: a read costs 1, a write ${WRITE_UNITS}. It costs ${money(PRIMARY_COST)} a month.`,
-      `A read replica serves ${REPLICA_READS.toLocaleString("en-US")} reads a second and costs ${money(REPLICA_COST)} a month. Every query takes ${QUERY_MS} ms on an idle database, twice that at half busy, and climbs steeply near full.`,
-      `Replicas run behind: lag is ${LAG_BASE_S} s plus ${LAG_PER_WRITE_S * 1000} ms for every order a second, so ${round(lagAt(BASE_WRITES), 1)} s normally and ${round(lagAt(PEAK_WRITES), 1)} s at the peak.`,
+      `A read replica serves ${REPLICA_READS.toLocaleString("en-US")} reads a second and costs ${money(REPLICA_COST)} a month. Every query takes ${QUERY_MS} ms on an idle database, stays close to that until about 70% busy, then climbs steeply: 3× at 80%, about 8× at 90%.`,
+      `Healthy replicas trail the primary by about ${LAG_BASE_S} s. At 9:20 a bulk price update for the sale commits; replaying it puts the replicas up to ${LAG_SPIKE_S} s behind within a minute, for ${BULK.hold} minutes, and they catch up over the next ${BULK.fall}. Real lag spikes come from exactly this kind of thing: big transactions, long queries on a replica, a replica that can't keep up.`,
       `After ordering, a customer opens their orders right away and then about every ${READ_EVERY_S} seconds. Reads in the window after their write go to the primary: 1 plus one per ${READ_EVERY_S} s of window, per order.`,
+      "“Until a replica has their write” remembers the position of each customer's last write in the primary's log and sends their reads to the primary only until a replica has replayed past it (an LSN in Postgres, a GTID in MySQL). Its window is exactly the lag.",
       `A page makes ${PAGE_QUERIES} queries one after another, plus ${APP_MS} ms in the app.`,
       "With no replicas, every read goes to the primary.",
     ],

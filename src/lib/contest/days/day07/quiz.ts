@@ -51,12 +51,12 @@ export const day07Quiz: Question[] = [
     prompt:
       "Each of 2,000,000 products has about 500 bytes of searchable text, and the index takes about the same space as the text. The cluster keeps 3 copies of everything. How many GB is that?",
     unit: "GB",
-    answer: (2_000_000 * 500 * 3) / 1e9,
+    answer: (2_000_000 * 500 * 2 * 3) / 1e9,
     tolerance: 0.15,
     placeholder: "e.g. 20",
     helpers: [{ label: "bytes → GB", op: "÷", value: 1e9, display: "10⁹" }],
     explanation:
-      "2M × 500 bytes = 1 GB, times 3 copies is 3 GB. The whole catalog's search index fits in one node's memory — you add nodes for throughput and safety, not for space.",
+      "2M × 500 bytes = 1 GB of text, plus about 1 GB of index, so 2 GB per copy. Three copies make 6 GB. That fits comfortably on every node, so you add nodes for throughput and safety, not for space.",
   },
   {
     id: "sync",
@@ -81,12 +81,12 @@ export const day07Quiz: Question[] = [
       {
         id: "d",
         text: "Search queries the database for every result's price",
-        why: "Fresh, but each search now does 20 database lookups, which puts the load you just moved straight back.",
+        why: "A real option: one batched primary-key lookup for the 20 results is cheap and keeps prices exact. But filters like \"under $50\" still run on the index's copy of the price, so the index has to stay in sync anyway.",
       },
     ],
     correct: "c",
     explanation:
-      "Treat the database as the source of truth and the index as a copy fed from its change log. Dual writes drift apart; a change stream catches up after any hiccup.",
+      "Treat the database as the source of truth and the index as a copy fed from its change log. Dual writes drift apart; a change stream catches up after any hiccup. Fetching the displayed price by id on top of that is a common extra safety net.",
   },
   {
     id: "typos",
