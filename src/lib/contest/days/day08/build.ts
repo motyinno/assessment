@@ -74,7 +74,7 @@ function minute(t: number, timeout: number, breaker: boolean, cached: boolean) {
 export const day08Build: BuildDef = {
   title: "Keep product pages up",
   story:
-    "It's 9:00 on Christmas Eve and every product page calls the recommendations service. At 9:20 that service starts hanging: calls take 30 seconds, until it comes back at 9:45. Keep pages fast and never empty, without buying your way out.",
+    "It's 9:00 on the last big shopping day before Christmas and every product page calls the recommendations service. At 9:20 that service starts hanging: calls take 30 seconds, until it comes back at 9:45. Keep pages fast and never empty, without buying your way out.",
   startClock: "9:00",
   event: { t: OUTAGE.start, label: "Recommendations hang" },
   budget: BUDGET,

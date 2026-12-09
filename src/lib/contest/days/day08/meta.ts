@@ -2,11 +2,11 @@ import type { DayMeta } from "../../types";
 
 export const day08Meta: DayMeta = {
   day: 8,
-  title: "Christmas Eve on call",
+  title: "Last rush on call",
   story: {
     from: "gus",
     message:
-      "Merry Christmas Eve from the on-call chair. Search is flying — but the recommendations team shipped a new \"people also gifted\" model last night, and their service has started hanging. It's taking our product pages down with it while half of Sleighbell does last-minute shopping. Help me keep the pages up while they find the bug.",
+      "Greetings from the on-call chair on the busiest shopping day of the year. Search is flying — but the recommendations team shipped a new \"people also gifted\" model last night, and their service has started hanging. It's taking our product pages down with it while half of Sleighbell does last-minute shopping. Help me keep the pages up while they find the bug.",
   },
   brief:
     "Every product page calls the recommendations service for its \"people also gifted\" block. When that service hangs, pages hang with it. Make a slow dependency cost you a missing block, not the whole page.",

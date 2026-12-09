@@ -35,7 +35,7 @@ export const ARC: Record<number, { title: string; from: CastId; idea: string }> 
   5: { title: "Twelve days of deals", from: "tom", idea: "A push to 3 million users while password resets must stay instant. Fan-out, priorities, provider limits." },
   6: { title: "Charged twice", from: "mila", idea: "The payment provider slows down and retries double-charge people. Timeouts, idempotency, backoff with jitter." },
   7: { title: "Gift for dad under $50", from: "nika", idea: "Search as you type over 2 million products for last-minute shoppers. Search index, debounce, prefix cache." },
-  8: { title: "Christmas Eve on call", from: "gus", idea: "The recommendations service hangs and takes product pages with it. Timeouts, bulkheads, circuit breaker, fallback." },
+  8: { title: "Last rush on call", from: "gus", idea: "The recommendations service hangs and takes product pages with it. Timeouts, bulkheads, circuit breaker, fallback." },
   9: { title: "Snowflake hunt", from: "tom", idea: "A game with a live leaderboard: 20,000 points a second on one counter. Hot keys, sharded counters, write buffering." },
   10: { title: "Midnight sale", from: "nika", idea: "Traffic jumps fifteenfold at midnight. Autoscaling lag, warm pools, CDN, a queue for orders — everything together." },
 };

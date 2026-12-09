@@ -6,7 +6,7 @@ export const day07Meta: DayMeta = {
   story: {
     from: "nika",
     message:
-      "Payments are clean again; the provider even asked how we handle their slow days. Two days to Christmas, and everyone's hunting for a gift for dad under $50. Search still runs as a LIKE query on the main database and already stutters on a quiet morning. Today's rush will finish it off — give me search that keeps up, without buying a cluster the size of a data center.",
+      "Payments are clean again; the provider even asked how we handle their slow days. Three days to Christmas, and everyone's hunting for a gift for dad under $50. Search still runs as a LIKE query on the main database and already stutters on a quiet morning. Today's rush will finish it off — give me search that keeps up, without buying a cluster the size of a data center.",
   },
   brief:
     "Shoppers search Sleighbell's 2 million products as they type. Today the search box runs a LIKE query on the main database. Design search that answers every keystroke-driven request fast, survives the holiday rush and still shows current prices.",

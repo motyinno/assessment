@@ -11,7 +11,7 @@
 export const CONTEST_ID = "advent-2026";
 export const CONTEST_TITLE = "Advent of System Design";
 export const TOTAL_DAYS = 10;
-const DEFAULT_START = "2026-12-15";
+const DEFAULT_START = "2026-12-14";
 const OPEN_OFFSET = "+03:00";
 
 export interface DaySlot {

@@ -6,7 +6,7 @@ export const day09Meta: DayMeta = {
   story: {
     from: "tom",
     message:
-      "Merry Christmas! We got through the Eve, so today we play. At noon we launch Snowflake hunt: shoppers catch falling snowflakes on the site, and the town's total plus a live top ten go up on the homepage. Think of it as a dress rehearsal for the midnight sale — we expect 20,000 catches a second, and I've promised the press it updates in real time. Please don't let it freeze.",
+      "Merry Christmas Eve! The last rush is behind us, so today we play. At noon we launch Snowflake hunt: shoppers catch falling snowflakes on the site, and the town's total plus a live top ten go up on the homepage. Think of it as a dress rehearsal for the midnight sale — we expect 20,000 catches a second, and I've promised the press it updates in real time. Please don't let it freeze.",
   },
   brief:
     "Every catch adds one to the team total and one to the player's score, and the top ten is on screen live. Thousands of writes a second to the same counter is the trap: design how catches get counted so nothing waits on a single row.",

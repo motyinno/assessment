@@ -6,7 +6,7 @@ export const day10Meta: DayMeta = {
   story: {
     from: "nika",
     message:
-      "This is it — the midnight sale. Thumbnails, links, logins, replicas, pushes, payments, search, breakers, counters: tonight all of it runs at once. Tom's countdown is on every screen, Mila has support on standby, and Gus has the coffee on. Traffic jumps fifteenfold at 00:00 and we can see the cliff coming, so let's be ready before it. See you at midnight — and thank you for being on this team.",
+      "Merry Christmas — and this is it: the midnight sale. Thumbnails, links, logins, replicas, pushes, payments, search, breakers, counters: tonight all of it runs at once. Tom's countdown is on every screen, Mila has support on standby, and Gus has the coffee on. Traffic jumps fifteenfold at 00:00 and we can see the cliff coming, so let's be ready before it. See you at midnight — and thank you for being on this team.",
   },
   brief:
     "At midnight Sleighbell's sale opens and traffic jumps fifteenfold in two minutes, with a rush of orders on top. Autoscaling alone is too slow for a cliff you can see coming. Put together the edge, the servers and the order path so nothing breaks at 00:00.",

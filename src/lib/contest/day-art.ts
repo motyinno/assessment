@@ -91,11 +91,11 @@ export const DAY_ART: Record<number, { lines: string[]; caption: string }> = {
 `),
   },
   8: {
-    caption: "24 december · on call",
+    caption: "23 december · on call",
     lines: art(String.raw`
        _..._        .--------------.
      .'   .-'       |   ON CALL    |   *
-    /    /          |   24 DEC     |
+    /    /          |   23 DEC     |
     |   |           |  !! recs 30s |
      \   '-._       '--------------'
       '-.._.'        product pages ...
