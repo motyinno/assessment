@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Inter } from "next/font/google";
+import type { CSSProperties } from "react";
 import { SessionProvider } from "next-auth/react";
-import { cn } from "@/lib/utils";
+// Fonts are bundled from npm (@fontsource) instead of next/font/google: the
+// Docker build must not depend on reaching Google Fonts, which failed the
+// production build. Each subset carries a unicode-range, so browsers only
+// download the files a page actually needs.
+import "@fontsource-variable/inter/wght.css";
+// Display face for the climb card headline. Latin only — Cyrillic falls back to Inter.
+import "@fontsource/bricolage-grotesque/latin-600.css";
+import "@fontsource/bricolage-grotesque/latin-800.css";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin", "cyrillic"], variable: "--font-sans" });
-// Display face for the climb card headline. Latin only — Cyrillic falls back to Inter.
-const display = Bricolage_Grotesque({ subsets: ["latin"], weight: ["600", "800"], variable: "--font-display" });
+const fontVars = {
+  "--font-sans": "'Inter Variable', ui-sans-serif, system-ui, sans-serif",
+  "--font-display": "'Bricolage Grotesque', 'Inter Variable', ui-sans-serif, system-ui, sans-serif",
+} as CSSProperties;
 
 export const metadata: Metadata = {
   title: "Node Assessment",
@@ -29,7 +37,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={cn("font-sans", inter.variable, display.variable)} suppressHydrationWarning>
+    <html lang="en" className="font-sans" style={fontVars} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
       </head>
