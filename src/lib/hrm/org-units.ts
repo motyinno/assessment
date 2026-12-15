@@ -36,8 +36,8 @@ function isOrgUnitsEnvelope(body: unknown): body is HrmOrgUnitsListEnvelope {
  * rather than returning [] — an empty array here would tell S04 the company
  * has zero departments, silently.
  */
-export async function fetchOrgUnits(): Promise<HrmOrgUnit[]> {
-  const body = await hrmFetch<unknown>(ORG_UNITS_PATH);
+export async function fetchOrgUnits(o?: { timeoutMs?: number }): Promise<HrmOrgUnit[]> {
+  const body = await hrmFetch<unknown>(ORG_UNITS_PATH, { timeoutMs: o?.timeoutMs });
 
   if (!isOrgUnitsEnvelope(body)) {
     throw new HrmError({
