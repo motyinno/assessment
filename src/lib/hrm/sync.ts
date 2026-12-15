@@ -23,6 +23,7 @@ import { hrmConfig, hrmSyncEnabled } from "@/lib/hrm/config";
 import { loadDictionaries, type HrmDictionaries } from "@/lib/hrm/dictionaries";
 import { fetchOrgUnits } from "@/lib/hrm/org-units";
 import { searchEmployees } from "@/lib/hrm/employees";
+import { withHrmPatience } from "@/lib/hrm/patience";
 import { mapEmployee, mapOrgUnit, resolveOrgUnitParents, type MappedEmployee } from "@/lib/hrm/mapping";
 import { buildUserWrite } from "@/lib/hrm/apply-user";
 import { isHrmLocked } from "@/lib/hrm/locks";
@@ -69,10 +70,11 @@ interface SyncIssue {
   message: string;
 }
 
-// A full run takes minutes (~8 for 7.5k people). A RUNNING row older than this
-// was left behind by a process that died mid-run (a deploy, an OOM) and would
-// otherwise block every new run until it is reaped — see launch().
-const ORPHAN_RUN_MAX_AGE_MS = 45 * 60 * 1000;
+// A full run takes minutes (~8 for 7.5k people), more when HRM is slow and
+// withHrmPatience waits between rounds. A RUNNING row older than this was left
+// behind by a process that died mid-run (a deploy, an OOM) and would otherwise
+// block every new run until it is reaped — see launch().
+const ORPHAN_RUN_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 
 // Prisma's interactive-transaction defaults (5s to run, 2s to get a
 // connection) are far too tight for a chunk of `pageSize` people at ~6 queries
@@ -168,7 +170,9 @@ async function crawlEmployees(
   let page = 0;
 
   for (;;) {
-    const result = await searchEmployees({ page, size: cfg.pageSize });
+    const result = await withHrmPatience(`employees page ${page}`, () =>
+      searchEmployees({ page, size: cfg.pageSize, timeoutMs: cfg.syncTimeoutMs })
+    );
     for (const raw of result.items) {
       employeesSeen++;
       if (raw.id === null || raw.id === undefined) {
@@ -646,12 +650,14 @@ function buildDryRunReport(
 async function runHrmSyncBody(runId: string, args: RunHrmSyncArgs): Promise<RunHrmSyncResult> {
   try {
     // 3. dictionaries
-    const dicts = await loadDictionaries();
+    const dicts = await withHrmPatience("dictionaries", () => loadDictionaries());
     const dictGuard = checkDictionaries(dicts);
     if (!dictGuard.ok) return await abortGuard(runId, dictGuard);
 
     // 4. org units
-    const orgUnits = await fetchOrgUnits();
+    const orgUnits = await withHrmPatience("org-units", () =>
+      fetchOrgUnits({ timeoutMs: hrmConfig().syncTimeoutMs })
+    );
     const orgUnitsGuard = checkOrgUnits(orgUnits);
     if (!orgUnitsGuard.ok) return await abortGuard(runId, orgUnitsGuard);
 
